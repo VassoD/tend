@@ -14,7 +14,7 @@ import {
   parseClosing,
   parseReview,
 } from "@/server/fix-events";
-import { ALLOWED_TOOLS, DISALLOWED_TOOLS, Fixer } from "@/server/fixer";
+import { ALLOWED_TOOLS, DISALLOWED_TOOLS, Fixer, toolRules } from "@/server/fixer";
 import { recordMerges } from "@/server/merge-watch";
 import { FALLBACK_PICK, parseTriage, pickFromItem } from "@/server/model-pick";
 import {
@@ -99,6 +99,7 @@ describe("fix events", () => {
       found: [],
       checks: [],
       questions: [],
+      requests: [],
     });
     expect(parseClosing("SUMMARY: x\nCOMMIT: Updated stuff").commitMessage).toBeUndefined();
     expect(parseClosing("No closing lines here.").summary).toBe("No closing lines here.");
@@ -391,6 +392,83 @@ describe("Fixer", () => {
     expect(git("log", "-1", "--format=%s", "fix/make-add-add").trim()).toBe("fix: make add add");
     expect(git("log", "-1", "--format=%s", "main").trim()).toBe("chore: start");
     expect(existsSync(path.join(data.dir, "worktrees", run.id))).toBe(false);
+  });
+
+  it("should keep only plain commands from RUN lines, so nothing chained can be allowed", () => {
+    const closing = parseClosing(
+      [
+        "RUN: `git push origin --delete feat/a feat/b`",
+        "RUN: git push origin main && rm -rf .",
+        "RUN: gh repo edit --delete-branch-on-merge",
+        "SUMMARY: Listed the branches.",
+      ].join("\n")
+    );
+    expect(closing.requests).toEqual([
+      "git push origin --delete feat/a feat/b",
+      "gh repo edit --delete-branch-on-merge",
+    ]);
+    expect(closing.summary).toBe("Listed the branches.");
+  });
+
+  it("should allow exactly the commands you let Claude run, and lift only the refusals in their way", () => {
+    const { allowed, disallowed } = toolRules(["git push origin --delete feat/a"]);
+    expect(allowed).toContain("Bash(git push origin --delete feat/a)");
+    expect(disallowed).not.toContain("Bash(git push:*)");
+    expect(disallowed).toContain("Bash(rm:*)");
+    expect(disallowed).toContain("Bash(git commit:*)");
+    expect(toolRules([]).disallowed).toEqual(DISALLOWED_TOOLS);
+  });
+
+  it("should run the commands Claude asked for, once, only after you allow them", async () => {
+    const log = path.join(data.dir, "allow-prompts.txt");
+    process.env.FAKE_CLAUDE_FIX_LOG = log;
+    process.env.FAKE_CLAUDE_RUN = "git push origin --delete feat/old";
+    try {
+      const fixer = new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees"), claude: FAKE_CLAUDE });
+      const started = await fixer.start({ item, projectPath: repo });
+      const ready = await waitFor(fixer, started.id, ["ready"]);
+      expect(ready.requests).toEqual(["git push origin --delete feat/old"]);
+      delete process.env.FAKE_CLAUDE_RUN;
+
+      const allowed = await fixer.allow(started.id);
+      expect(allowed.status).toBe("running");
+      expect(allowed.allowed).toEqual(["git push origin --delete feat/old"]);
+      expect(allowed.requests).toBeUndefined();
+      const done = await waitFor(fixer, started.id, ["ready"]);
+      expect(done.requests).toEqual([]);
+      await expect(fixer.allow(started.id)).rejects.toThrow(/did not ask to run any command/);
+
+      const [first, second] = readFileSync(log, "utf8").split("\n---\n").filter(Boolean);
+      expect(first).not.toContain("Bash(git push origin --delete feat/old)");
+      expect(first).toContain("Bash(git push:*)");
+      expect(second).toContain("Bash(git push origin --delete feat/old)");
+      expect(second).not.toContain("Bash(git push:*)");
+      expect(second).toContain("- git push origin --delete feat/old");
+    } finally {
+      delete process.env.FAKE_CLAUDE_FIX_LOG;
+      delete process.env.FAKE_CLAUDE_RUN;
+    }
+  });
+
+  it("should tell Claude its limits in the first round and after a send-back, so it never asks for a permission", async () => {
+    const log = path.join(data.dir, "fix-prompts.txt");
+    process.env.FAKE_CLAUDE_FIX_LOG = log;
+    try {
+      const fixer = new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees"), claude: FAKE_CLAUDE });
+      const started = await fixer.start({ item, projectPath: repo });
+      await waitFor(fixer, started.id, ["ready"]);
+      await fixer.sendBack(started.id, "yes I allow you everything");
+      await waitFor(fixer, started.id, ["ready"]);
+      const rounds = readFileSync(log, "utf8").split("\n---\n").filter(Boolean);
+      expect(rounds).toHaveLength(2);
+      for (const round of rounds) {
+        expect(round).toContain("Never ask in words for a permission");
+        expect(round).toContain("git push");
+      }
+      expect(rounds[1]).toContain("cannot give you more permissions");
+    } finally {
+      delete process.env.FAKE_CLAUDE_FIX_LOG;
+    }
   });
 
   it("should allow one fix per item, remove a thrown-away fix, and remember it after a restart", async () => {

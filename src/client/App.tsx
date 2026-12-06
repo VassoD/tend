@@ -1,4 +1,5 @@
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isWorkingFix } from "@/shared/fix-state";
 import type { InboxItem } from "@/shared/types";
 import { AddTodo } from "./components/AddTodo";
 import { AwayLine } from "./components/AwayLine";
@@ -84,7 +85,9 @@ export function App(): ReactElement {
   const waitingRuns = fix.runs.filter(isWaitingForYou);
   const waitingKeys = new Set(waitingRuns.map((run) => run.itemKey));
   const inbox = (board.data?.inbox ?? []).filter((item) => !waitingKeys.has(itemKey(item)));
-  const first = inbox.find((item) => !isPutOff(itemKey(item)));
+  // The first thing is for you: an item Claude is already fixing waits in "Then" with its sprout.
+  const workingKeys = new Set(fix.runs.filter(isWorkingFix).map((run) => run.itemKey));
+  const first = inbox.find((item) => !isPutOff(itemKey(item)) && !workingKeys.has(itemKey(item)));
   const others = inbox.filter((item) => item !== first);
   const then = others.slice(0, THEN_COUNT);
   const groups = groupByProject(others.slice(THEN_COUNT));
@@ -167,7 +170,7 @@ export function App(): ReactElement {
     p: () => setView("projects"),
     r: () => actions.check.mutate(undefined),
     f: onBrief(() => {
-      if (target) fix.press(itemKey(target));
+      if (target) fix.press(target);
     }),
     "?": () => setIsShowingKeys((current) => !current),
     Escape: () => {
@@ -202,6 +205,7 @@ export function App(): ReactElement {
               projectName={first ? name(first.project) : ""}
               actions={actions}
               onPutOff={() => first && putOff(itemKey(first))}
+              isClaudeOnTheRest={!first && others.length > 0}
             />
             {then.length > 0 && (
               <section className="then" aria-labelledby="then-title">

@@ -1,6 +1,7 @@
 import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useState } from "react";
 import { isOpenFix, isWorkingFix, MAX_WORKING_FIXES } from "@/shared/fix-state";
-import type { FixSummary } from "@/shared/types";
+import { itemKey } from "@/shared/item";
+import type { FixSummary, InboxItem } from "@/shared/types";
 import { type FixActions, useFixActions, useFixes } from "./useFix";
 
 interface FixButton {
@@ -21,13 +22,13 @@ interface FixState {
   /** Shows one fix, or the Fix page when no id is given. */
   show: (id?: string) => void;
   /** The f key: the first press asks, the second starts, so a stray key never starts a run. */
-  press: (itemKey: string) => void;
+  press: (item: InboxItem) => void;
   /** What the Fix button should say and do for one item. */
-  buttonFor: (itemKey: string) => FixButton;
+  buttonFor: (item: InboxItem) => FixButton;
 }
 
 const ARMED_MS = 4000;
-const SEE_THE_FIX = "See the fix";
+const SEE_THE_FIX = "See Claude's fix";
 
 const FixContext = createContext<FixState | undefined>(undefined);
 
@@ -53,8 +54,9 @@ export function FixProvider({
     setArmed(undefined);
     actions.start.mutate(itemKey, { onSuccess: (run) => onShow(run.id) });
   };
-  const buttonFor = (itemKey: string): FixButton => {
-    const open = runs.find((run) => run.itemKey === itemKey && isOpenFix(run));
+  const buttonFor = (item: InboxItem): FixButton => {
+    const key = itemKey(item);
+    const open = runs.find((run) => run.itemKey === key && isOpenFix(run));
     if (open) return { label: SEE_THE_FIX, open, disabled: false, onClick: () => onShow(open.id) };
     if (runs.filter(isWorkingFix).length >= MAX_WORKING_FIXES) {
       return {
@@ -64,14 +66,14 @@ export function FixProvider({
         onClick: () => undefined,
       };
     }
-    const label = armed === itemKey ? "Press again to start" : "Fix it";
-    return { label, disabled: actions.start.isPending, onClick: () => fix(itemKey) };
+    const label = armed === key ? "Press again to start" : "Fix it";
+    return { label, disabled: actions.start.isPending, onClick: () => fix(key) };
   };
-  const press = (itemKey: string): void => {
-    const button = buttonFor(itemKey);
+  const press = (item: InboxItem): void => {
+    const button = buttonFor(item);
     if (button.disabled) return;
-    if (button.label === SEE_THE_FIX || armed === itemKey) button.onClick();
-    else setArmed(itemKey);
+    if (button.label === SEE_THE_FIX || armed === itemKey(item)) button.onClick();
+    else setArmed(itemKey(item));
   };
 
   return (

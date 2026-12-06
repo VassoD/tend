@@ -38,8 +38,10 @@ const CHECK_ORDER: FixCheck["result"][] = ["passed", "failed", "not run"];
 /** Claude's alternatives first, then the second look's, without saying the same option twice. */
 export function otherWays(run: FixRun): OtherWay[] {
   const ways: OtherWay[] = [
-    ...(run.alternatives ?? []).map((way): OtherWay => ({ ...way, from: "Claude" })),
-    ...(run.review?.alternatives ?? []).map((way): OtherWay => ({ ...way, from: "the second look" })),
+    ...(run.alternatives ?? []).map((way): OtherWay => ({ ...way, option: capitalised(way.option), from: "Claude" })),
+    ...(run.review?.alternatives ?? []).map(
+      (way): OtherWay => ({ ...way, option: capitalised(way.option), from: "the second look" })
+    ),
   ];
   const seen = new Set<string>();
   return ways.filter((way) => {
@@ -62,8 +64,11 @@ export function checksSummary(run: FixRun): ChecksSummary | undefined {
   if (!checks) return undefined;
   if (checks.length === 0) return { tones: ["look"], text: "Claude did not report any checks.", problems: [] };
   const counts = CHECK_ORDER.flatMap((result) => {
-    const count = checks.filter((check) => check.result === result).length;
-    return count > 0 ? [`${count} ${CHECK_WORDS[result]}`] : [];
+    const matching = checks.filter((check) => check.result === result);
+    if (matching.length === 0) return [];
+    // The problems are listed one by one below; the passes are only named here.
+    const names = result === "passed" ? ` (${matching.map((check) => check.name).join(", ")})` : "";
+    return [`${matching.length} ${CHECK_WORDS[result]}${names}`];
   });
   return {
     tones: checks.map((check) => CHECK_TONE[check.result]),
@@ -132,13 +137,56 @@ export interface Suggestion {
 const BECAUSE = /^(.+?),?\s+because\s+(.+)$/s;
 
 /** "claude-sonnet-5-5 | it is the named replacement"; older runs wrote one sentence, split at "because". */
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function suggestion(run: FixRun): Suggestion | undefined {
-  const choice = run.choice?.trim();
-  if (!choice) return undefined;
+  const raw = run.choice?.trim();
+  if (!raw) return undefined;
+  const choice = capitalised(raw);
   const [option = "", ...rest] = choice.split(" | ");
   if (rest.length > 0) return { option: option.trim(), why: rest.join(" | ").trim() };
   const match = BECAUSE.exec(choice);
   return match?.[1] && match[2] ? { option: match[1], why: `Because ${match[2]}` } : { option: choice };
+}
+
+/** Checks a tool lock stopped, by what Claude wrote about them. */
+const BLOCKED = /approv|denied|not allowed|permission|blocked|refused/i;
+
+/**
+ * Commands tend's fix runs may not use. A note cannot unlock them, so the page says so instead of inviting
+ * another round: the run's tools are fixed when it starts.
+ */
+export function blockedChecks(run: FixRun): string[] | undefined {
+  const blocked = (run.checks ?? []).filter((check) => check.result === "not run" && BLOCKED.test(check.note ?? ""));
+  if (blocked.length > 0) return blocked.map((check) => check.name);
+  // A refused command only matters when a check is missing because of it; otherwise Claude found another way.
+  const isCheckMissing = (run.checks ?? []).some((check) => check.result === "not run");
+  return isCheckMissing && run.steps.some((step) => step.status === "refused") ? [] : undefined;
+}
+
+/** One warning about what the checks did not confirm, for the places where you keep or merge. */
+export function checksWarning(run: FixRun): string | undefined {
+  const checks = run.checks;
+  if (!checks || checks.length === 0) return "Claude reported no checks, so nothing confirms this change works.";
+  const failed = checks.filter((check) => check.result === "failed").map((check) => check.name);
+  if (failed.length > 0) return `Failed on this change: ${failed.join(", ")}.`;
+  const notRun = checks.filter((check) => check.result === "not run").map((check) => check.name);
+  if (notRun.length === checks.length) return "No check ran on this change, so nothing confirms it works.";
+  return notRun.length > 0 ? `Not run on this change: ${notRun.join(", ")}.` : undefined;
+}
+
+/** Words that claim a check passed. */
+const CLAIMS_CHECK =
+  /type-?checks?|tests? pass|pass(es)? (the |its |all )?tests|builds? (clean|fine|without)|compiles/i;
+
+/** True when the second look says the code type-checks or passes tests, but no check passed on this change. */
+export function reviewOverclaims(run: FixRun): boolean {
+  const review = run.review;
+  if (review?.status !== "done") return false;
+  if ((run.checks ?? []).some((check) => check.result === "passed")) return false;
+  return [review.verdict ?? "", ...review.concerns].some((text) => CLAIMS_CHECK.test(text));
 }
 
 /** Why sending it back comes first, in one sentence; nothing when keeping it is fine. */

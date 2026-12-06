@@ -1,9 +1,6 @@
 import { type ReactElement, useState } from "react";
-import { useFix } from "@/client/hooks/FixContext";
 import type { BoardActions } from "@/client/hooks/useBoard";
-import { itemAction, itemEvidence, itemKey, itemMark, itemState, itemWhy, splitTokens } from "@/client/lib/describe";
-import { standing } from "@/client/lib/fix-standing";
-import { ago } from "@/client/lib/format";
+import { itemAction, itemEvidence, itemMark, itemState, itemWhy, splitTokens } from "@/client/lib/describe";
 import type { InboxItem } from "@/shared/types";
 import { Evidence } from "./Evidence";
 import { ItemActions } from "./ItemActions";
@@ -14,18 +11,22 @@ interface FirstThingProps {
   projectName: string;
   actions: BoardActions;
   onPutOff: () => void;
-}
-
-/** "Claude is fixing it" reads on its own; "Ready for your call" needs to say whose. */
-function fixLine(words: string): string {
-  return /^(Claude|The)\b/.test(words) ? words : `Claude's fix: ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+  /** Nothing is left for you, but Claude is still working on some items. */
+  isClaudeOnTheRest?: boolean;
 }
 
 /** The handover's opening: the one action for today, and why it matters. */
-export function FirstThing({ item, projectName, actions, onPutOff }: FirstThingProps): ReactElement {
+export function FirstThing({ item, projectName, actions, onPutOff, isClaudeOnTheRest }: FirstThingProps): ReactElement {
   const [isShowingWhere, setIsShowingWhere] = useState(false);
-  const { buttonFor } = useFix();
-  const openFix = item ? buttonFor(itemKey(item)).open : undefined;
+
+  if (!item && isClaudeOnTheRest) {
+    return (
+      <section className="first calm" aria-label="First thing">
+        <h1 className="action">Nothing for you right now.</h1>
+        <p className="why">Claude is working on what is left. It will wait for you here when a fix is ready.</p>
+      </section>
+    );
+  }
 
   if (!item) {
     return (
@@ -45,12 +46,6 @@ export function FirstThing({ item, projectName, actions, onPutOff }: FirstThingP
         <Mark kind={itemMark(item)} isBroken={item.broken} />
         {state ? `${state}, ${projectName}` : projectName}
       </p>
-      {openFix && (
-        <p className="state fix-state">
-          <Mark kind={standing(openFix).mark ?? "working"} />
-          {fixLine(standing(openFix).words)}, started {ago(openFix.startedAt)}
-        </p>
-      )}
       <h1 className="action">
         {splitTokens(itemAction(item)).map((part, index) =>
           part.isToken ? (

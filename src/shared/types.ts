@@ -333,6 +333,10 @@ export interface FixRun {
   checks?: FixCheck[];
   /** Questions Claude thinks you should decide before keeping it. */
   questions?: string[];
+  /** Commands tend refuses that Claude asks you to let it run, exactly as it will run them. */
+  requests?: string[];
+  /** The commands you let Claude run, oldest first. */
+  allowed?: string[];
   helpers?: FixHelper[];
   review?: FixReview;
   /** Claude Code's session, so a fix can be sent back to the same conversation. */

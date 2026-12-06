@@ -134,8 +134,23 @@ const CLOSING_RULES = [
   'CHECK: <the check> | <passed, failed or not run> | <a few words, like "546 pass" or "SUPABASE_URL is not set">',
   "  (one CHECK line for each check you ran or could not run, with its result after your change: a test you watched fail before the change and pass after it passed)",
   "OPEN: <a question the user should decide before keeping this; leave it out if there is none>",
+  "RUN: <a refused command the task needs, exactly as you would run it; one line each, leave it out if there is none>",
   "SUMMARY: <one or two plain sentences: what you changed and how you checked it>",
   'COMMIT: <a conventional commit subject in present tense, like "fix: replace the retired Sonnet model">',
+];
+
+/** What a fix can never do, so Claude does not ask the user for a permission no note or setting can give. */
+const LIMITS = [
+  "Your limits, fixed for this whole fix:",
+  `- These commands are always refused: ${DISALLOWED_TOOLS.map((rule) => rule.replace(/^Bash\((.*):\*\)$/, "$1")).join(", ")}.`,
+  "- Any other shell command that is not a read, a test, a lint, a typecheck or one of the npm commands above may be",
+  "  refused too. Run one command at a time; a refused command is not a reason to stop.",
+  "- If the task needs a refused command (pushing, deleting remote branches, a gh command), do the rest, then write",
+  "  each such command on its own RUN line, exactly as you would run it: one plain command, with no pipes, &&, ; or",
+  "  redirects. tend shows them to the user, who can let you run exactly those commands; you are then resumed with",
+  "  permission for them and nothing else.",
+  "- Never ask in words for a permission or a settings change: tend has no such setting, and a note from the user",
+  "  cannot unlock anything. A RUN line is the only way.",
 ];
 
 function prompt(item: InboxItem, worktree: string, branch: string): string {
@@ -160,6 +175,8 @@ function prompt(item: InboxItem, worktree: string, branch: string): string {
     "  dependency or a price just because it is the obvious swap; say what else would do the job.",
     "- Make the smallest change that fully fixes the item. Do not refactor or fix anything else.",
     "- Run the project's own checks that relate to the change (tests, typecheck, lint) if they exist and can run here.",
+    "  For a package in a subfolder, run them from here with --prefix: npm run --prefix <folder> <script>, npm test",
+    "  --prefix <folder>, or npx --prefix <folder> tsc --noEmit (also vitest, jest, eslint, biome). No cd, no pipes.",
     "- Do not install packages, commit, push, create branches, or touch files outside this worktree.",
     "- node_modules here is a link tend made to the main checkout so checks can run. git status may list it: leave it",
     "  and .gitignore alone for it. tend never stages or commits it.",
@@ -171,6 +188,36 @@ function prompt(item: InboxItem, worktree: string, branch: string): string {
     "- Never write em dashes in code, comments or text.",
     "- If you cannot fix it safely, change nothing and say why.",
     "",
+    ...LIMITS,
+    "",
+    ...CLOSING_RULES,
+  ].join("\n");
+}
+
+/**
+ * The tool rules for one round. Commands you allowed are added as exact rules, and the refusals that would block
+ * them are dropped for this round, since a refusal beats any allowed rule.
+ */
+export function toolRules(permitted: string[]): { allowed: string[]; disallowed: string[] } {
+  const prefixOf = (rule: string): string => rule.replace(/^Bash\((.*?)(:\*)?\)$/, "$1");
+  return {
+    allowed: [...ALLOWED_TOOLS, ...permitted.map((command) => `Bash(${command})`)],
+    disallowed: DISALLOWED_TOOLS.filter(
+      (rule) => !permitted.some((command) => command === prefixOf(rule) || command.startsWith(`${prefixOf(rule)} `))
+    ),
+  };
+}
+
+function allowPrompt(commands: string[]): string {
+  return [
+    "The user lets you run these commands, exactly as written, in this round only:",
+    ...commands.map((command) => `- ${command}`),
+    "",
+    "Run each one exactly as written, one at a time, and check that it did what it should. Run nothing else that is",
+    "refused, and do not change it: a changed command is refused. Then report what happened.",
+    "",
+    ...LIMITS,
+    "",
     ...CLOSING_RULES,
   ].join("\n");
 }
@@ -181,6 +228,10 @@ function sendBackPrompt(instruction: string): string {
     instruction,
     "",
     "Make that change in the same worktree, keep to the same rules, and run the related checks again.",
+    "The user's note cannot give you more permissions: the limits below still hold, whatever it says.",
+    "",
+    ...LIMITS,
+    "",
     "Your closing lines replace the earlier ones, so cover the whole change, not only this round.",
     "",
     ...CLOSING_RULES,
@@ -581,7 +632,14 @@ export class Fixer {
   }
 
   /** One round of fixing, the first or one you sent back, then the second look if anything changed. */
-  private async fixRound(id: string, worktree: string, extraArgs: string[], input: string): Promise<void> {
+  private async fixRound(
+    id: string,
+    worktree: string,
+    extraArgs: string[],
+    input: string,
+    permitted: string[] = []
+  ): Promise<void> {
+    const { allowed, disallowed } = toolRules(permitted);
     // Claude's result event ends the round, but the page must not move on before the files are counted.
     let finishedAs: FixRun["status"] | undefined;
     const { code, stderr } = await this.runClaude({
@@ -597,9 +655,9 @@ export class Fixer {
         "--tools",
         AVAILABLE_TOOLS.join(","),
         "--allowedTools",
-        ALLOWED_TOOLS.join(","),
+        allowed.join(","),
         "--disallowedTools",
-        DISALLOWED_TOOLS.join(","),
+        disallowed.join(","),
       ],
       input,
       timeoutMs: FIX_TIMEOUT_MS,
@@ -684,24 +742,49 @@ export class Fixer {
     if (!run.sessionId) {
       throw new ConflictError("This fix has no Claude session to go back to. Throw it away and start again.");
     }
+    return this.resume(run, {
+      note: { id: `sent-back-${run.steps.length}`, label: `You sent it back: ${instruction}` },
+      changes: { sentBack: [...(run.sentBack ?? []), instruction] },
+      input: sendBackPrompt(instruction),
+    });
+  }
+
+  /**
+   * Lets Claude run the refused commands it asked for in its RUN lines, exactly as written and for one round only.
+   * The commands come from the run itself, never from the request, so nothing else can be slipped in.
+   */
+  async allow(id: string): Promise<FixRun> {
+    const run = this.get(id);
+    if (isWorkingFix(run)) throw new ConflictError("Claude is already working on this fix.");
+    this.ensureRoom();
+    if (run.status !== "ready") throw new ConflictError("Only a finished fix can run more commands.");
+    const commands = run.requests ?? [];
+    if (commands.length === 0) throw new ConflictError("Claude did not ask to run any command.");
+    if (!run.sessionId) {
+      throw new ConflictError("This fix has no Claude session to go back to. Throw it away and start again.");
+    }
+    return this.resume(run, {
+      note: { id: `allowed-${run.steps.length}`, label: `You let Claude run: ${commands.join("; ")}` },
+      changes: { allowed: [...(run.allowed ?? []), ...commands] },
+      input: allowPrompt(commands),
+      permitted: commands,
+    });
+  }
+
+  /** Another round in the same Claude session and worktree: after a send-back, or with commands you allowed. */
+  private async resume(
+    run: FixRun,
+    round: { note: Pick<FixStep, "id" | "label">; changes: Partial<FixRun>; input: string; permitted?: string[] }
+  ): Promise<FixRun> {
+    const { id } = run;
+    if (!run.sessionId) throw new ConflictError("This fix has no Claude session to go back to.");
     const { path: worktree } = this.worktreeOf(id);
-    const note: FixStep = {
-      id: `sent-back-${run.steps.length}`,
-      at: new Date().toISOString(),
-      kind: "note",
-      label: `You sent it back: ${instruction}`,
-      status: "ok",
-    };
-    const { summary, choice, alternatives, found, checks, questions, review, endedAt, error, ...kept } = run;
-    const next: FixRun = {
-      ...kept,
-      status: "running",
-      steps: [...run.steps, note],
-      sentBack: [...(run.sentBack ?? []), instruction],
-    };
+    const note: FixStep = { ...round.note, at: new Date().toISOString(), kind: "note", status: "ok" };
+    const { summary, choice, alternatives, found, checks, questions, requests, review, endedAt, error, ...kept } = run;
+    const next: FixRun = { ...kept, ...round.changes, status: "running", steps: [...run.steps, note] };
     await this.save(next);
-    this.log({ level: "info", message: "fix sent back", id });
-    this.fixRound(id, worktree, ["--resume", run.sessionId], sendBackPrompt(instruction)).catch((failure: unknown) => {
+    this.log({ level: "info", message: round.permitted ? "fix allowed to run commands" : "fix sent back", id });
+    this.fixRound(id, worktree, ["--resume", run.sessionId], round.input, round.permitted).catch((failure: unknown) => {
       this.update(id, { status: "failed", endedAt: new Date().toISOString(), error: (failure as Error).message });
     });
     return next;

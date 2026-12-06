@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   asTask,
+  blockedChecks,
   checksSummary,
+  checksWarning,
   helperReport,
   isUnsureStep,
   otherWays,
+  reviewOverclaims,
   reviewSummary,
   sendBackReason,
   shouldSendBack,
@@ -68,7 +71,7 @@ describe("checks and the second look", () => {
       )
     ).toEqual({
       tones: ["fine", "fine", "look", "broken"],
-      text: "2 passed, 1 failed, 1 did not run",
+      text: "2 passed (Typecheck, Full suite), 1 failed, 1 did not run",
       problems: [{ text: "4 test files did not run", note: "SUPABASE_URL is not set" }, { text: "Lint failed" }],
     });
   });
@@ -162,5 +165,48 @@ describe("helper reports and plan steps", () => {
     expect(isUnsureStep("Update the model ids", notRun)).toBe(false);
     expect(isUnsureStep("Run the tests", [{ name: "Tests", result: "passed" as const }])).toBe(false);
     expect(isUnsureStep("Run the tests", undefined)).toBe(false);
+  });
+});
+
+describe("what the checks did not confirm", () => {
+  it("should say a note cannot unlock a command the fix run may not use", () => {
+    const denied = run({ checks: [{ name: "npm audit", result: "not run", note: "needs approval" }] });
+    expect(blockedChecks(denied)).toEqual(["npm audit"]);
+    const steps: FixRun["steps"] = [
+      { id: "s1", at: "2026-12-06T10:01:00.000Z", kind: "run", label: "npm install", status: "refused" },
+    ];
+    expect(blockedChecks(run({ steps, checks: [{ name: "Build", result: "not run" }] }))).toEqual([]);
+    expect(blockedChecks(run({ steps, checks: [{ name: "Tests", result: "passed" }] }))).toBeUndefined();
+    expect(blockedChecks(run({ checks: [{ name: "Tests", result: "not run", note: "no test script" }] }))).toBe(
+      undefined
+    );
+  });
+
+  it("should warn before keeping or merging when no check confirmed the change", () => {
+    expect(checksWarning(run({ checks: [] }))).toMatch(/no checks/);
+    expect(checksWarning(run({ checks: [{ name: "Typecheck", result: "not run" }] }))).toMatch(/No check ran/);
+    expect(
+      checksWarning(
+        run({
+          checks: [
+            { name: "Typecheck", result: "passed" },
+            { name: "Tests", result: "not run" },
+          ],
+        })
+      )
+    ).toBe("Not run on this change: Tests.");
+    expect(checksWarning(run({ checks: [{ name: "Lint", result: "failed" }] }))).toBe("Failed on this change: Lint.");
+    expect(checksWarning(run({ checks: [{ name: "Typecheck", result: "passed" }] }))).toBeUndefined();
+  });
+
+  it("should flag a second look that claims the code type-checks when no check passed", () => {
+    const review = { status: "done" as const, verdict: "Keep it, it type-checks cleanly.", concerns: [] };
+    expect(reviewOverclaims(run({ review, checks: [{ name: "Typecheck", result: "not run" }] }))).toBe(true);
+    expect(reviewOverclaims(run({ review, checks: [{ name: "Typecheck", result: "passed" }] }))).toBe(false);
+    expect(reviewOverclaims(run({ review: { ...review, verdict: "Keep it." } }))).toBe(false);
+  });
+
+  it("should start Claude's pick with a capital letter", () => {
+    expect(suggestion(run({ choice: "change nothing | the lockfile is fine" }))?.option).toBe("Change nothing");
   });
 });

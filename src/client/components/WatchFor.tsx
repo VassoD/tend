@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { relativeDay, shortDay } from "@/client/lib/format";
 import type { TimelineEvent } from "@/shared/types";
+import { Mark } from "./Mark";
 
 interface WatchForProps {
   events: TimelineEvent[];
@@ -31,7 +32,7 @@ export function WatchFor({ events, names, onPick }: WatchForProps): ReactElement
                 title={relativeDay(event.at)}
               >
                 <span className="watch-date">
-                  <span className="mark dated" aria-hidden="true" />
+                  <Mark kind="dated" />
                   {shortDay(event.at)}
                 </span>
                 <span className="watch-label">{event.label}</span>

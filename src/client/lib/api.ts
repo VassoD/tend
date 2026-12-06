@@ -63,6 +63,7 @@ export const api = {
   discardFix: (id: string): Promise<FixRun> => request("POST", `/api/fixes/${id}/discard`),
   sendBackFix: (id: string, instruction: string): Promise<FixRun> =>
     request("POST", `/api/fixes/${id}/send-back`, { instruction }),
+  allowFix: (id: string): Promise<FixRun> => request("POST", `/api/fixes/${id}/allow`),
   openFix: (id: string): Promise<{ opened: boolean }> => request("POST", `/api/fixes/${id}/open`),
   publishFix: (id: string): Promise<FixRun> => request("POST", `/api/fixes/${id}/publish`),
   refreshPullRequest: (id: string): Promise<FixRun> => request("POST", `/api/fixes/${id}/pull-request`),

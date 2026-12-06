@@ -4,8 +4,18 @@ import { splitTokens } from "@/client/lib/describe";
 /** `code`, **bold** and bare links: the bits of Markdown Claude uses inside a sentence. */
 const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/;
 
+/** Code up to this long, like `tsc --noEmit`, stays on one line; longer commands may wrap. */
+const SHORT_CODE_CHARS = 32;
+
 function inline(part: string, key: number): ReactNode {
-  if (part.startsWith("`") && part.endsWith("`")) return <code key={key}>{part.slice(1, -1)}</code>;
+  if (part.startsWith("`") && part.endsWith("`")) {
+    const code = part.slice(1, -1);
+    return (
+      <code key={key} className={code.length <= SHORT_CODE_CHARS ? "short" : undefined}>
+        {code}
+      </code>
+    );
+  }
   if (part.startsWith("**") && part.endsWith("**"))
     return (
       <strong key={key}>
@@ -40,14 +50,37 @@ function Words({ text }: { text: string }): ReactElement {
 }
 
 /** One line of text from Claude or the review, with its code, bold and links shown as such. */
+/** Brackets and quotes that belong to the code next to them. */
+const OPENS = /[([{"'\u201c\u2018]$/;
+const CLOSES = /^[)\]}"'\u201d\u2019.,;:!?]+/;
+
 export function Prose({ text }: { text: string }): ReactElement {
   // split() with a capture group puts the matched parts at the odd positions.
+  const parts = text.split(INLINE);
   return (
     <>
-      {text.split(INLINE).map((part, index) =>
-        // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed sentence, never reordered
-        index % 2 === 1 ? inline(part, index) : <Words key={index} text={part} />
-      )}
+      {parts.map((part, index) => {
+        if (index % 2 === 0) {
+          // A bracket before or punctuation after code moves into the code's span, so it never sits alone.
+          let words = part;
+          if (index > 0 && parts[index - 1]?.startsWith("`")) words = words.replace(CLOSES, "");
+          if (index < parts.length - 1 && parts[index + 1]?.startsWith("`")) words = words.replace(OPENS, "");
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed sentence, never reordered
+          return <Words key={index} text={words} />;
+        }
+        if (!part.startsWith("`")) return inline(part, index);
+        const before = OPENS.exec(parts[index - 1] ?? "")?.[0] ?? "";
+        const after = CLOSES.exec(parts[index + 1] ?? "")?.[0] ?? "";
+        if (!before && !after) return inline(part, index);
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed sentence, never reordered
+          <span key={index} className="token">
+            {before}
+            {inline(part, index)}
+            {after}
+          </span>
+        );
+      })}
     </>
   );
 }

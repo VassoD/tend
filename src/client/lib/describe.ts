@@ -11,7 +11,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Who holds an item, as one small shape. Round marks are what tend noticed, the square is yours to tick,
  * the sprout is Claude at work, the dotted ring waits for you, the tick is done.
  */
-export type Mark = "broken" | "serious" | "minor" | "todo" | "working" | "waiting" | "done";
+export type Mark = "broken" | "serious" | "minor" | "todo" | "working" | "waiting" | "done" | "dated";
 
 /**
  * The state of an item in a few words, without blame: "Broken since 30 Nov",
@@ -41,14 +41,15 @@ export const MARK_MEANING: Record<Mark, string> = {
   working: "Claude is working on it",
   waiting: "Claude's fix is waiting for you",
   done: "Done",
+  dated: "A date ahead",
 };
 
 /** Names like model ids and package versions: they should never break across lines. */
-const TOKEN_PATTERN = /([a-z0-9]+(?:[-.][a-z0-9]+){2,})/gi;
+const TOKEN_PATTERN = /([\^~]?[a-z0-9]+(?:[-.][a-z0-9]+){2,})/gi;
 
 export function splitTokens(text: string): { text: string; isToken: boolean }[] {
   return text
     .split(TOKEN_PATTERN)
     .filter((part) => part.length > 0)
-    .map((part) => ({ text: part, isToken: /^[a-z0-9]+(?:[-.][a-z0-9]+){2,}$/i.test(part) }));
+    .map((part) => ({ text: part, isToken: /^[\^~]?[a-z0-9]+(?:[-.][a-z0-9]+){2,}$/i.test(part) }));
 }

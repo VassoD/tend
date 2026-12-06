@@ -1,7 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { useFix } from "@/client/hooks/FixContext";
 import type { BoardActions } from "@/client/hooks/useBoard";
-import { itemKey } from "@/client/lib/describe";
 import type { InboxItem } from "@/shared/types";
 
 interface ItemActionsProps {
@@ -24,7 +23,7 @@ export function ItemActions({
   isConfirmingDelete,
   children,
 }: ItemActionsProps): ReactElement {
-  const fix = useFix().buttonFor(itemKey(item));
+  const fix = useFix().buttonFor(item);
   // While Claude's fix waits for you, looking at it is the next step, not ticking the item off.
   const fixFirst = isPrimary === true && fix.open !== undefined;
   const main = isPrimary && !fixFirst ? "primary" : undefined;
@@ -64,6 +63,7 @@ export function ItemActions({
       )}
       {!fixFirst && fixButton}
       {children}
+      {fix.disabled && fix.title && <p className="fix-limit">{fix.title}</p>}
       {item.type === "finding" ? (
         <button type="button" onClick={() => actions.dismissFinding.mutate(item.finding.id)}>
           Not a problem <kbd>d</kbd>

@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
 import { ago, plural } from "@/client/lib/format";
-import { activeWorstFirst, projectHealth } from "@/client/lib/project-health";
+import { activeWorstFirst, HEALTH_MARK, type Health, projectHealth } from "@/client/lib/project-health";
 import type { InboxItem, ProjectRow } from "@/shared/types";
+import { Mark } from "./Mark";
 
 /** The review collects three weeks of commits, so the strip shows the same span. */
 const STRIP_DAYS = 21;
@@ -56,6 +57,11 @@ function advisoryText(critical: number, high: number): string {
   return parts.length > 0 ? parts.join(", ") : "none serious";
 }
 
+function HealthMark({ health: state }: { health: Health }): ReactElement {
+  const { kind, label } = HEALTH_MARK[state];
+  return <Mark kind={kind} label={label} />;
+}
+
 function ProjectLine({ project, items }: { project: ProjectRow; items: InboxItem[] }): ReactElement {
   const facts = project.facts;
   const ci = ciText(project);
@@ -66,7 +72,7 @@ function ProjectLine({ project, items }: { project: ProjectRow; items: InboxItem
   const mine = facts?.github?.myPullRequests?.length ?? 0;
   return (
     <li className={`project-line ${project.status}`}>
-      <span className={`mark ${projectHealth(project, items)}`} aria-hidden="true" />
+      <HealthMark health={projectHealth(project, items)} />
       <div className="project-name">
         <h2>{project.name}</h2>
         <p className="project-when">

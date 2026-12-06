@@ -52,6 +52,7 @@ export interface FixActions {
   keep: UseMutationResult<FixRun, Error, string>;
   discard: UseMutationResult<FixRun, Error, string>;
   sendBack: UseMutationResult<FixRun, Error, { id: string; instruction: string }>;
+  allow: UseMutationResult<FixRun, Error, string>;
   open: UseMutationResult<{ opened: boolean }, Error, string>;
   publish: UseMutationResult<FixRun, Error, string>;
   refreshPullRequest: UseMutationResult<FixRun, Error, string>;
@@ -91,6 +92,7 @@ export function useFixActions(): FixActions {
     sendBack: useFixMutation(({ id, instruction }: { id: string; instruction: string }) =>
       api.sendBackFix(id, instruction)
     ),
+    allow: useFixMutation(api.allowFix),
     open: useMutation({ mutationFn: api.openFix }),
     publish: useFixMutation(api.publishFix),
     refreshPullRequest: useFixMutation(api.refreshPullRequest),

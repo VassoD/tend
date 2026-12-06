@@ -147,6 +147,10 @@ export function createApp({ store, checker, fixer, log = () => undefined }: AppD
     return context.json({ data: await fixer.sendBack(context.req.param("id"), instruction) }, 202);
   });
 
+  app.post("/api/fixes/:id/allow", async (context) =>
+    context.json({ data: await fixer.allow(context.req.param("id")) }, 202)
+  );
+
   app.post("/api/fixes/:id/publish", async (context) => {
     const run = fixer.get(context.req.param("id"));
     const project = (await store.readProjects()).projects.find((entry) => entry.slug === run.project);

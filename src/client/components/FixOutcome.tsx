@@ -1,13 +1,16 @@
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFix } from "@/client/hooks/FixContext";
 import { fixError, useFixDiff } from "@/client/hooks/useFix";
 import type { Mark as MarkKind } from "@/client/lib/describe";
 import {
   asTask,
+  blockedChecks,
   checksSummary,
+  checksWarning,
   helperReport,
   type OtherWay,
   otherWays,
+  reviewOverclaims,
   reviewSummary,
   roundStart,
   sendBackReason,
@@ -35,8 +38,7 @@ const TONE_WORDS: Record<Tone, string> = {
 
 /** The send-back box grows with its text, so a suggested instruction is never cut off. */
 const MIN_BOX_ROWS = 3;
-const MAX_BOX_ROWS = 8;
-const CHARS_PER_ROW = 80;
+const MAX_BOX_PX = 320;
 
 /** One mark for all the checks: the worst of them, so a single failure is not hidden among passes. */
 function worstTone(tones: Tone[]): Tone {
@@ -45,6 +47,29 @@ function worstTone(tones: Tone[]): Tone {
 
 function ToneMark({ tone }: { tone: Tone }): ReactElement {
   return <Mark kind={TONE_MARK[tone]} label={TONE_WORDS[tone]} />;
+}
+
+/** Names short enough to read in one breath are listed; otherwise a count, since the checks list names them. */
+const BLOCKED_NAMES_CHARS = 60;
+
+function blockedWords(names: string[]): string {
+  if (names.length === 0) return "Claude cannot run some commands";
+  const listed = names.join(", ");
+  return listed.length <= BLOCKED_NAMES_CHARS
+    ? `Claude cannot run ${listed}`
+    : `Claude cannot run ${names.length} of its checks`;
+}
+
+/** Said where you keep, push or merge: what the checks did not confirm. */
+function ChecksWarning({ run }: { run: FixRun }): ReactElement | null {
+  const warning = checksWarning(run);
+  if (!warning) return null;
+  return (
+    <p className="checks-warning">
+      <Mark kind="minor" label="Worth a look" />
+      {warning}
+    </p>
+  );
 }
 
 /** The top of the page: what Claude suggests, whether the second look agrees, and what to do next. */
@@ -93,6 +118,11 @@ function Suggested({ run }: { run: FixRun }): ReactElement {
                   </li>
                 ))}
               </ul>
+            )}
+            {reviewOverclaims(run) && (
+              <p className="quiet review-overclaim">
+                The second look cannot run the checks, and none passed on this change, so read that as its opinion.
+              </p>
             )}
           </div>
         </div>
@@ -331,6 +361,7 @@ function KeptPanel({ run, failure }: { run: FixRun; failure?: Error }): ReactEle
         ) : (
           <>
             {failure && <p className="problem">{failure.message}</p>}
+            <ChecksWarning run={run} />
             <MergeControls run={run} pullRequest={pullRequest} />
             <p className="quiet fix-explain">
               Merge it here or on GitHub. Either way, tend marks the item done with the pull request's title.
@@ -346,6 +377,7 @@ function KeptPanel({ run, failure }: { run: FixRun; failure?: Error }): ReactEle
         Kept on its own branch
       </h2>
       {failure && <p className="problem">{failure.message}</p>}
+      <ChecksWarning run={run} />
       <div className="fix-actions">
         <button
           type="button"
@@ -409,6 +441,31 @@ function useDraft(id: string, fallback: string): [string | undefined, (text: str
   return [draft, setDraft];
 }
 
+/** Room kept above the sticky panel, matching its CSS top offset. */
+const STICKY_TOP_PX = 20;
+
+/**
+ * True while the element fits in the window. A sticky panel taller than the window would hide its last buttons
+ * inside its own scroll area, so it only sticks when it fits.
+ */
+function useFitsInWindow(element: RefObject<HTMLElement | null>): boolean {
+  const [fits, setFits] = useState(true);
+  useEffect(() => {
+    const target = element.current;
+    if (!target) return;
+    const measure = (): void => setFits(target.offsetHeight + STICKY_TOP_PX * 2 <= window.innerHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(target);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [element]);
+  return fits;
+}
+
 /** Under the track once Claude is done: the suggestion and your call first, then the other ways and the details. */
 export function FixOutcome({ run }: { run: FixRun }): ReactElement {
   const { actions } = useFix();
@@ -421,17 +478,34 @@ export function FixOutcome({ run }: { run: FixRun }): ReactElement {
   const [isConfirmingDiscard, setConfirmingDiscard] = useState(false);
   const [isShowingDiff, setShowingDiff] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const sideFits = useFitsInWindow(side);
   const diff = useFixDiff(run.id, isShowingDiff && isReady);
   const ways = otherWays(run);
   const questions = run.questions ?? [];
   const found = run.found ?? [];
   const hasPick = suggestion(run) !== undefined;
   const reason = canSendBack ? sendBackReason(run) : undefined;
-  // Once there is a note in the box, sending it is the next step.
-  const sendFirst = reason !== undefined || (isWriting && instruction.trim() !== "");
+  const changedNothing = run.files.length === 0;
+  const requests = canSendBack ? (run.requests ?? []) : [];
+  const ranAllowed = (run.allowed ?? []).length > 0;
+  // Once Claude names the commands it needs, letting it run them is the way forward, not a note.
+  const blocked = isReady && requests.length === 0 ? blockedChecks(run) : undefined;
+  const hasNote = isWriting && instruction.trim() !== "";
+  // Once there is a note in the box, sending it is the next step; with nothing to keep, it is the only one.
+  const sendFirst = hasNote || (requests.length === 0 && (reason !== undefined || changedNothing));
+  const [isConfirmingAllow, setConfirmingAllow] = useState(false);
   const failure = fixError(actions, run.id);
   const added = run.files.reduce((sum, file) => sum + file.added, 0);
   const removed = run.files.reduce((sum, file) => sum + file.removed, 0);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the box is measured again whenever its text changes
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight + 2, MAX_BOX_PX)}px`;
+  }, [instruction, isWriting]);
 
   const write = (text: string): void => {
     setDraft(text);
@@ -447,7 +521,13 @@ export function FixOutcome({ run }: { run: FixRun }): ReactElement {
     else if (instruction.trim()) {
       actions.sendBack.mutate(
         { id: run.id, instruction: instruction.trim() },
-        { onSuccess: () => setDraft(undefined) }
+        {
+          onSuccess: () => {
+            setDraft(undefined);
+            // The page turns back into the live view: start where Claude's work is shown.
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          },
+        }
       );
     }
   };
@@ -475,8 +555,7 @@ export function FixOutcome({ run }: { run: FixRun }): ReactElement {
       type="button"
       className={sendFirst ? undefined : "primary"}
       onClick={() => actions.keep.mutate(run.id)}
-      disabled={actions.keep.isPending || run.files.length === 0}
-      title={run.files.length === 0 ? "Claude changed nothing." : undefined}
+      disabled={actions.keep.isPending}
     >
       {actions.keep.isPending
         ? "Keeping…"
@@ -489,9 +568,86 @@ export function FixOutcome({ run }: { run: FixRun }): ReactElement {
   const decision = isReady ? (
     <section className="decision" aria-labelledby="decision-title">
       <h2 id="decision-title" className="section-title">
-        Your call on Claude's change
+        {requests.length > 0
+          ? "Claude needs your go-ahead"
+          : changedNothing
+            ? ranAllowed
+              ? "Claude ran what you allowed"
+              : "Claude changed nothing"
+            : "Your call on Claude's change"}
       </h2>
+      {requests.length > 0 && (
+        <div className="run-requests">
+          <p className="decision-next">
+            {requests.length === 1
+              ? "Claude needs to run this command, which tend refuses unless you allow it."
+              : "Claude needs to run these commands, which tend refuses unless you allow them."}{" "}
+            It will run exactly what you see, once, and nothing else.
+          </p>
+          <ul>
+            {requests.map((command) => (
+              <li key={command}>
+                {/* Lines break only between words, so a branch name like feat/web-dashboard is never split. */}
+                <code>
+                  {command.split(" ").map((word, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: words of one fixed command, never reordered
+                    <Fragment key={index}>
+                      {index > 0 && " "}
+                      <span className="command-word">{word}</span>
+                    </Fragment>
+                  ))}
+                </code>
+              </li>
+            ))}
+          </ul>
+          {isConfirmingAllow ? (
+            <div className="confirm">
+              <p>
+                Let Claude run {requests.length === 1 ? "it" : "them"} now? What a command does outside this copy of the
+                repo, like deleting a branch on GitHub, cannot be undone from tend.
+              </p>
+              <div className="fix-actions">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    actions.allow.mutate(run.id, {
+                      onSuccess: () => {
+                        setConfirmingAllow(false);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      },
+                    })
+                  }
+                  disabled={actions.allow.isPending}
+                >
+                  {actions.allow.isPending ? "Starting…" : "Yes, let Claude run it"}
+                </button>
+                <button type="button" onClick={() => setConfirmingAllow(false)} disabled={actions.allow.isPending}>
+                  Not now
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="fix-actions">
+              <button
+                type="button"
+                className={hasNote ? undefined : "primary"}
+                onClick={() => setConfirmingAllow(true)}
+              >
+                {requests.length === 1 ? "Let Claude run it" : "Let Claude run them"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {reason && <p className="decision-next">{reason}</p>}
+      {blocked && (
+        <p className="decision-next blocked">
+          {blockedWords(blocked)} in tend, and a note will not change that: a fix's tools are fixed when it starts. Run{" "}
+          {blocked.length === 1 ? "it" : "them"} yourself in the worktree (Open in editor below).
+        </p>
+      )}
+      {!changedNothing && <ChecksWarning run={run} />}
       {questions.length > 0 && <Questions questions={questions} {...(canSendBack ? { onAnswer: answer } : {})} />}
       {failure && <p className="problem">{failure.message}</p>}
       {isWriting && canSendBack && (
@@ -506,7 +662,7 @@ export function FixOutcome({ run }: { run: FixRun }): ReactElement {
             value={instruction}
             onChange={(event) => setDraft(event.target.value)}
             maxLength={SEND_BACK_MAX_CHARS}
-            rows={Math.min(MAX_BOX_ROWS, Math.max(MIN_BOX_ROWS, Math.ceil(instruction.length / CHARS_PER_ROW) + 1))}
+            rows={MIN_BOX_ROWS}
           />
         </label>
       )}
@@ -534,16 +690,29 @@ export function FixOutcome({ run }: { run: FixRun }): ReactElement {
         </div>
       ) : (
         <div className="fix-actions">
-          {!canSendBack ? keepButton : sendFirst ? [sendButton, keepButton] : [keepButton, sendButton]}
-          <button type="button" onClick={() => setConfirmingDiscard(true)}>
-            Throw it away
-          </button>
+          {changedNothing
+            ? canSendBack && sendButton
+            : !canSendBack
+              ? keepButton
+              : sendFirst
+                ? [sendButton, keepButton]
+                : [keepButton, sendButton]}
+          {changedNothing ? (
+            // Nothing to lose: closing only removes Claude's copy of the repo.
+            <button type="button" onClick={() => actions.discard.mutate(run.id)} disabled={actions.discard.isPending}>
+              {actions.discard.isPending ? "Closing…" : "Close it"}
+            </button>
+          ) : (
+            <button type="button" onClick={() => setConfirmingDiscard(true)}>
+              Throw it away
+            </button>
+          )}
         </div>
       )}
       <p className="quiet fix-explain">
-        Send to Claude gives it your note in the same conversation, then the second look reads the new change. Keep
-        commits the change on its own branch, with any edits you made in your editor; main stays as it is and nothing is
-        pushed.
+        {changedNothing
+          ? "Send to Claude gives it your note in the same conversation. Close it removes Claude's copy of the repo; your project stays as it is."
+          : "Send to Claude gives it your note in the same conversation, then the second look reads the new change. Keep commits the change on its own branch, with any edits you made in your editor; main stays as it is and nothing is pushed."}
       </p>
     </section>
   ) : (
@@ -555,7 +724,7 @@ export function FixOutcome({ run }: { run: FixRun }): ReactElement {
       <Suggested run={run} />
 
       {/* Your call sits in the margin, beside Claude's suggestion, and stays in view while you read. */}
-      <aside className="outcome-side" aria-label="Your call">
+      <aside ref={side} className={`outcome-side${sideFits ? " sticks" : ""}`} aria-label="Your call">
         {decision}
       </aside>
 

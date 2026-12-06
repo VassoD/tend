@@ -32,7 +32,11 @@ function stationOf(run: FixRun): number {
 
 function shorten(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max - 1).trimEnd();
+  // A cut inside `code` would leave its opening backtick showing, so the unfinished code goes.
+  const isInsideCode = (cut.match(/`/g)?.length ?? 0) % 2 === 1;
+  return `${isInsideCode ? cut.slice(0, cut.lastIndexOf("`")).trimEnd() : cut}…`;
 }
 
 function useNow(isTicking: boolean): number {
@@ -109,6 +113,35 @@ function Track({ run }: { run: FixRun }): ReactElement {
   );
 }
 
+/** Your send-back notes: the latest under the title, every round one click away, so a loop shows as one. */
+function SentBack({ notes }: { notes: string[] }): ReactElement | null {
+  const latest = notes.at(-1);
+  if (!latest) return null;
+  if (notes.length === 1) {
+    return (
+      <p className="sent-back-line">
+        <strong>You sent it back:</strong> <Prose text={shorten(latest, SENT_BACK_CHARS)} />
+      </p>
+    );
+  }
+  return (
+    <details className="sent-back-line sent-back-history">
+      <summary>
+        <strong>You sent it back {notes.length} times.</strong> Latest:{" "}
+        <Prose text={shorten(latest, SENT_BACK_CHARS)} />
+      </summary>
+      <ol>
+        {notes.map((note, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: rounds only ever grow at the end
+          <li key={index}>
+            <Prose text={note} />
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 /** One page from start to finish: the track and the gardener, then the live work or, once done, the outcome. */
 function FixPage({ run, projectName }: { run: FixRun; projectName: string }): ReactElement {
   const { actions } = useFix();
@@ -124,12 +157,7 @@ function FixPage({ run, projectName }: { run: FixRun; projectName: string }): Re
     <section className={`fix-page ${run.status}`} aria-live="polite">
       <p className="note-heading">{headingFor(run, projectName)}</p>
       <ActionTitle text={run.action} className="action fix-action" />
-      {run.sentBack && run.sentBack.length > 0 && (
-        <p className="sent-back-line">
-          <strong>You sent it back:</strong>{" "}
-          <Prose text={shorten(run.sentBack[run.sentBack.length - 1] ?? "", SENT_BACK_CHARS)} />
-        </p>
-      )}
+      <SentBack notes={run.sentBack ?? []} />
 
       <div className={`fix-stage${showsPlan ? " with-plan" : ""}`}>
         <div className="fix-stage-main">

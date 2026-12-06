@@ -100,7 +100,12 @@ export function touchedFiles(run: FixRun): string[] {
   return [...new Set(run.steps.flatMap((step) => (step.kind === "change" && step.path ? [step.path] : [])))];
 }
 
+/** The id prefixes of the notes the server records for you: a send-back, or commands you let Claude run. */
+const YOUR_STEPS = ["sent-back-", "allowed-"];
+
 /** Claude's most recent words while it works, the closest thing to hearing it think. */
 export function latestThought(run: FixRun): string | undefined {
-  return run.steps.findLast((step) => step.kind === "note")?.label;
+  // Your own send-back note is shown under the title; the thought line is Claude's.
+  return run.steps.findLast((step) => step.kind === "note" && !YOUR_STEPS.some((prefix) => step.id.startsWith(prefix)))
+    ?.label;
 }

@@ -17,7 +17,7 @@ const MAX_CONCERNS = 3;
 const MAX_ALTERNATIVES = 3;
 const NOTHING = /^(none|nothing|n\/a|-)\.?$/i;
 /** The lines Claude ends with, which the page shows on their own instead of in its notes. */
-const LIST_LINE = /^(?:CHOSE|ALTERNATIVE|FOUND|CHECK|OPEN):.*$/gm;
+const LIST_LINE = /^(?:CHOSE|ALTERNATIVE|FOUND|CHECK|OPEN|RUN):.*$/gm;
 const HELPER_TOOLS = new Set(["Task", "Agent"]);
 const BRANCH_WORDS_CHARS = 40;
 const COMMIT_MAX_CHARS = 72;
@@ -237,6 +237,17 @@ export interface Closing {
   found: string[];
   checks: FixCheck[];
   questions: string[];
+  /** Refused commands Claude asks you to let it run, exactly as it would run them. */
+  requests: string[];
+}
+
+/** A command you can let Claude run: one plain command, nothing chained, piped or redirected. */
+const PLAIN_COMMAND = /^[^;&|`$<>\n]+$/;
+
+function requestedCommands(result: string): string[] {
+  return tagged(result, "RUN")
+    .map((command) => command.replace(/^`+|`+$/g, "").trim())
+    .filter((command) => command.length > 0 && PLAIN_COMMAND.test(command));
 }
 
 /**
@@ -244,7 +255,7 @@ export interface Closing {
  * Without a SUMMARY line, its last words are the summary.
  */
 export function parseClosing(result: string): Closing {
-  const summaryMatch = /^SUMMARY:\s*(.+(?:\n(?!(?:COMMIT|CHOSE|ALTERNATIVE|FOUND|CHECK|OPEN):).+)*)/m.exec(result);
+  const summaryMatch = /^SUMMARY:\s*(.+(?:\n(?!(?:COMMIT|CHOSE|ALTERNATIVE|FOUND|CHECK|OPEN|RUN):).+)*)/m.exec(result);
   const commitMatch = /^COMMIT:\s*(.+)$/m.exec(result);
   const summary = summaryMatch?.[1]?.trim() ?? result.trim().slice(0, SUMMARY_FALLBACK_CHARS);
   const commit = commitMatch?.[1]?.trim().replace(/^["'`]|["'`]$/g, "");
@@ -257,6 +268,7 @@ export function parseClosing(result: string): Closing {
     found: tagged(result, "FOUND"),
     checks: tagged(result, "CHECK").map(parseCheck),
     questions: tagged(result, "OPEN"),
+    requests: requestedCommands(result),
   };
 }
 
@@ -429,7 +441,7 @@ export function applyEvent(run: FixRun, event: unknown, root: string, now = new 
 
   if (event.type === "result") {
     const closing = parseClosing(text(event.result));
-    const { summary, commitMessage, found, checks, questions } = closing;
+    const { summary, commitMessage, found, checks, questions, requests } = closing;
     const isError = event.is_error === true || event.subtype !== "success";
     // A fix sent back runs again in the same session; its cost and turns add to the first round's.
     return {
@@ -442,6 +454,7 @@ export function applyEvent(run: FixRun, event: unknown, root: string, now = new 
       found,
       checks,
       questions,
+      requests,
       ...(commitMessage ? { commitMessage } : {}),
       ...(typeof event.total_cost_usd === "number" ? { costUsd: (run.costUsd ?? 0) + event.total_cost_usd } : {}),
       ...(typeof event.num_turns === "number" ? { turns: (run.turns ?? 0) + event.num_turns } : {}),

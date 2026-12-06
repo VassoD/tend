@@ -18,22 +18,20 @@ export function Plan({ plan, checks }: { plan: FixPlanItem[]; checks?: FixCheck[
       <ol>
         {plan.map((item) => {
           const isUnsure = item.state === "done" && isUnsureStep(item.text, checks);
+          const label = isUnsure
+            ? "Done, but a check did not pass"
+            : { done: "Done", current: "Now", ahead: "Next" }[item.state];
           return (
             <li
               key={item.text}
               className={`plan-item ${item.state}${isUnsure ? " unsure" : ""}`}
               aria-current={item.state === "current" ? "step" : undefined}
             >
-              <span
-                className="plan-mark"
-                role="img"
-                aria-label={
-                  isUnsure
-                    ? "Done, but a check did not pass"
-                    : { done: "Done", current: "Now", ahead: "Next" }[item.state]
-                }
-              />
-              <Prose text={item.text} />
+              <span className="plan-mark" role="img" aria-label={label} title={label} />
+              {/* One grid cell for the words, so a code token inside them does not become a cell of its own. */}
+              <span className="plan-text">
+                <Prose text={item.text} />
+              </span>
             </li>
           );
         })}
@@ -83,7 +81,7 @@ function StepLine({ row, startedAt }: { row: StepRow; startedAt: string }): Reac
   return (
     <li className={`step ${row.status}`}>
       {time}
-      <span className={`step-mark ${row.status}`} role="img" aria-label={statusWord} />
+      <span className={`step-mark ${row.status}`} role="img" aria-label={statusWord} title={statusWord} />
       <span className="step-text">
         {row.label}
         {row.detail && <code className="step-detail">{row.detail}</code>}

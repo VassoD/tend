@@ -22,6 +22,7 @@ export function DoneView({ done, names, onUndo }: DoneViewProps): ReactElement {
                 type="button"
                 className="mark todo done"
                 aria-label={`Undo: ${todo.text}`}
+                title="Done: click to put it back on your list"
                 onClick={() => onUndo(todo.id)}
               />
               <span className="done-text">

@@ -15,6 +15,9 @@ if (input.startsWith("Pick the model")) {
 if (process.env.FAKE_CLAUDE_MODEL_LOG && !input.includes("second opinion")) {
   appendFileSync(process.env.FAKE_CLAUDE_MODEL_LOG, `${process.argv[process.argv.indexOf("--model") + 1]}\n`);
 }
+if (process.env.FAKE_CLAUDE_FIX_LOG && !input.includes("second opinion")) {
+  appendFileSync(process.env.FAKE_CLAUDE_FIX_LOG, `ARGS: ${JSON.stringify(process.argv.slice(2))}\n${input}\n---\n`);
+}
 const file = path.join(process.cwd(), "math.js");
 const print = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 const tool = (id, name, toolInput, parent = null) =>
@@ -91,6 +94,7 @@ if (input.includes("second opinion")) {
       "FOUND: add should return a + b",
       "CHECK: Tests | not run | there are none",
       "OPEN: Should add also accept strings?",
+      ...(process.env.FAKE_CLAUDE_RUN ? [`RUN: ${process.env.FAKE_CLAUDE_RUN}`] : []),
       "SUMMARY: add now adds. I read the file to check.",
       "COMMIT: fix: make add add",
     ].join("\n"),

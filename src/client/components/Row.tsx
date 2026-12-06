@@ -1,7 +1,7 @@
 import { type ReactElement, useEffect, useRef } from "react";
 import { useFix } from "@/client/hooks/FixContext";
 import type { BoardActions } from "@/client/hooks/useBoard";
-import { itemAction, itemEvidence, itemKey, itemMark, itemState, itemWhy } from "@/client/lib/describe";
+import { itemAction, itemEvidence, itemMark, itemState, itemWhy } from "@/client/lib/describe";
 import { isWorkingFix } from "@/shared/fix-state";
 import type { InboxItem } from "@/shared/types";
 import { Evidence } from "./Evidence";
@@ -24,11 +24,11 @@ export function Row({ item, projectName, isOpen, isConfirmingDelete, actions, on
     if (isOpen) row.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [isOpen]);
 
-  const openFix = useFix().buttonFor(itemKey(item)).open;
+  const openFix = useFix().buttonFor(item).open;
   const isClaudeOnIt = isWorkingFix(openFix);
   const mark = itemMark(item);
   const action = itemAction(item);
-  const state = isClaudeOnIt ? "Claude is on it" : itemState(item);
+  const state = isClaudeOnIt ? "Claude is working on it" : itemState(item);
   const meta = [state, projectName].filter(Boolean).join(", ");
   const why = itemWhy(item);
   const evidence = itemEvidence(item);

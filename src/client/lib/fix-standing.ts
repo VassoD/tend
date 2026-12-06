@@ -16,7 +16,7 @@ export function standing(run: FixSummary): Standing {
     case "preparing":
     case "running":
       return {
-        words: run.sentBack?.length ? "Claude is changing it again" : "Claude is fixing it",
+        words: run.sentBack?.length ? "Claude is changing it again" : "Claude is working on it",
         mark: "working",
       };
     case "reviewing":
