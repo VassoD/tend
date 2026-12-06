@@ -32,9 +32,12 @@ export function AddTodo({ projects, inputRef, onAdd }: AddTodoProps): ReactEleme
 
   return (
     <form className="add" onSubmit={submit} aria-labelledby="add-title">
-      <h2 id="add-title" className="section-title">
-        Write it down
-      </h2>
+      <div className="add-head">
+        <h2 id="add-title" className="section-title">
+          Write it down
+        </h2>
+        <kbd>a</kbd>
+      </div>
       <input
         ref={inputRef}
         className="add-text"
@@ -42,6 +45,7 @@ export function AddTodo({ projects, inputRef, onAdd }: AddTodoProps): ReactEleme
         onChange={(event) => setText(event.target.value)}
         placeholder="What must you not forget?"
         aria-label="New todo"
+        aria-keyshortcuts="a"
         maxLength={500}
       />
       <div className="add-row">

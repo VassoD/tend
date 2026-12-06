@@ -33,9 +33,11 @@ export function Masthead({ board, view, onView, onCheck }: MastheadProps): React
             type="button"
             className={`view${tab.key === view ? " on" : ""}${tab.key === "fix" && anyWorking ? " working" : ""}`}
             aria-current={tab.key === view ? "page" : undefined}
+            aria-keyshortcuts={tab.shortcut || undefined}
             onClick={() => onView(tab.key)}
           >
             {tab.label}
+            {tab.shortcut && <kbd>{tab.shortcut}</kbd>}
           </button>
         ))}
       </nav>

@@ -6,6 +6,8 @@ import { DoneView } from "./components/DoneView";
 import { Everything } from "./components/Everything";
 import { FirstThing } from "./components/FirstThing";
 import { FixView } from "./components/FixView";
+import { Garden } from "./components/Garden";
+import { KeysHelp } from "./components/KeysHelp";
 import { Masthead } from "./components/Masthead";
 import { ProjectsView } from "./components/ProjectsView";
 import { Row } from "./components/Row";
@@ -71,6 +73,7 @@ export function App(): ReactElement {
   const [openKey, setOpenKey] = useState<string | undefined>(undefined);
   const [toggledGroups, setToggledGroups] = useState<Set<string>>(new Set());
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const [isShowingKeys, setIsShowingKeys] = useState(false);
   const addInput = useRef<HTMLInputElement>(null);
 
   const projects = board.data?.projects ?? [];
@@ -165,7 +168,12 @@ export function App(): ReactElement {
     f: onBrief(() => {
       if (target) fix.press(itemKey(target));
     }),
+    "?": () => setIsShowingKeys((current) => !current),
     Escape: () => {
+      if (isShowingKeys) {
+        setIsShowingKeys(false);
+        return;
+      }
       setConfirmingDelete(null);
       const focused = document.activeElement;
       if (focused instanceof HTMLInputElement || focused instanceof HTMLSelectElement) focused.blur();
@@ -250,16 +258,18 @@ export function App(): ReactElement {
       )}
 
       <UndoTick actions={actions} />
-      {view === "brief" ? (
-        <p className="keys">
-          <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>f</kbd> <kbd>f</kbd> let Claude fix it,{" "}
-          <kbd>n</kbd> not today, <kbd>d</kbd> not a problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
-        </p>
-      ) : (
-        <p className="keys">
-          <kbd>b</kbd> brief, <kbd>p</kbd> projects, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
-        </p>
-      )}
+      <footer className="page-footer">
+        {board.data && <Garden done={board.data.done} names={names} />}
+        <button
+          type="button"
+          className="link-button keys-toggle"
+          aria-expanded={isShowingKeys}
+          onClick={() => setIsShowingKeys((current) => !current)}
+        >
+          Keys <kbd>?</kbd>
+        </button>
+      </footer>
+      {isShowingKeys && <KeysHelp onClose={() => setIsShowingKeys(false)} />}
     </div>
   );
 }

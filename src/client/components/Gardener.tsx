@@ -1,7 +1,11 @@
 import type { ReactElement } from "react";
 import type { Stage } from "@/client/lib/fix-steps";
 
-const SAYS: Record<Stage, string> = {
+/** The footer's gardener is off duty: no fix to stand over, just the week's garden. */
+export type Pose = Stage | "resting";
+
+const SAYS: Record<Pose, string> = {
+  resting: "Resting by the garden",
   preparing: "Getting a copy of the project ready",
   reading: "Reading",
   changing: "Changing the code",
@@ -11,7 +15,7 @@ const SAYS: Record<Stage, string> = {
   stopped: "Stopped",
 };
 
-function Face({ stage }: { stage: Stage }): ReactElement {
+function Face({ stage }: { stage: Pose }): ReactElement {
   if (stage === "stopped")
     return (
       <g className="g-line">
@@ -53,7 +57,7 @@ function Sprout({ grown }: { grown: boolean }): ReactElement {
 }
 
 /** What the gardener holds: a book to read, a trowel to change, a can to check, a wave when done. */
-function Hands({ stage }: { stage: Stage }): ReactElement {
+function Hands({ stage }: { stage: Pose }): ReactElement {
   switch (stage) {
     case "reading":
     case "reviewing":
@@ -115,7 +119,7 @@ function Hands({ stage }: { stage: Stage }): ReactElement {
 }
 
 /** tend's gardener, who shows where Claude is. Drawn for tend; not a copy of anyone's mascot. */
-export function Gardener({ stage, isWorking }: { stage: Stage; isWorking: boolean }): ReactElement {
+export function Gardener({ stage, isWorking }: { stage: Pose; isWorking: boolean }): ReactElement {
   return (
     <svg
       className={`gardener ${stage}${isWorking ? " working" : ""}`}

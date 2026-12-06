@@ -16,6 +16,8 @@ The brief reads like a shift handover note from yesterday-you, the review agent 
   - **While you were away:** one sentence.
   - **Everything else:** folded by project.
 - **Margin (right, after one vertical rule):** "Write it down" (quick capture) and "Watch for" (dates ahead). On narrow screens the margin moves to just after "Then".
+- **Footer:** the garden sits on a rule-coloured soil line, on every page, with a quiet "Keys ?" link at its right end. The gardener rests there (arms down, no motion) beside one grown sage flower per thing done in the last 7 days, so the colour still means done. The whole garden links to the Done page. Its count ("2 things done this week", or "Nothing grown yet this week" beside one seedling) shows only on hover or focus, because the away line already says what got done; hovering a flower names the todo. At most 12 flowers, 5 on phones.
+- **Keys:** a key shows as a badge on the control it works ("Check now r", the Brief and Projects tabs, "Write it down a"). There is no line of key hints. `?` or the footer link opens a small panel with every key, including j and k, which belong to no button; `?` or Esc closes it. On touch screens, key badges and the Keys link are hidden.
 - **Fixes tab:** the list of every fix ("Waiting for you", "Claude is working on", "Earlier" folded). Each fix has its own page, `#fix/<id>`, with "All fixes (n)" above it.
 - **Projects:** worst first. Each project gets a 21-day strip of commit cells, like a status page's uptime bars, plus its facts.
 

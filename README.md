@@ -55,7 +55,7 @@ Schedule it with launchd (daily at 9:15) so it runs without you.
 
 ## Keys
 
-`j`/`k` move, `x` done or take on, `f` `f` let Claude fix it, `n` not today, `d` not a problem, `⌫⌫` delete, `a` write something down, `r` check now, `b`/`p` brief or projects, `esc` close the open item.
+`j`/`k` move, `x` done or take on, `f` `f` let Claude fix it, `n` not today, `d` not a problem, `⌫⌫` delete, `a` write something down, `r` check now, `b`/`p` brief or projects, `?` show every key, `esc` close the open item or the key list.
 
 ## Security
 

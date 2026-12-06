@@ -98,10 +98,6 @@ kbd {
   text-align: center;
 }
 
-.keys kbd {
-  margin: 0 1px;
-}
-
 button,
 a.button {
   cursor: pointer;
@@ -226,10 +222,85 @@ button.primary kbd {
   padding: 40px 0;
 }
 
-.keys {
-  margin-top: 56px;
+/* A phone fits five flowers beside the caption; the caption keeps the full count. The gardener is the first svg. */
+@media (max-width: 700px) {
+  .garden-sprout:nth-of-type(n + 7) {
+    display: none;
+  }
+}
+
+.add-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+/* A touch screen has no keys to press, so their badges and the key list only add noise there. */
+@media (hover: none) and (pointer: coarse) {
+  kbd,
+  .keys-toggle {
+    display: none;
+  }
+}
+
+.keys-toggle {
+  flex: none;
+  margin-left: auto;
+  padding-bottom: 6px;
   color: var(--pencil);
+}
+
+/* Every key, for the ones no button shows. Floats so it can stay open while you try them. */
+.keys-help {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 10;
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 16px 18px 18px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+}
+
+.keys-help-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.keys-help-group {
+  margin: 12px 0 6px;
+  font: 600 0.95rem / 1.3 var(--serif);
+}
+
+.keys-help-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.keys-help-line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: baseline;
   font-size: 13px;
+}
+
+.keys-help-line dt {
+  display: flex;
+  gap: 3px;
+}
+
+.keys-help-line dt kbd {
+  margin: 0;
+}
+
+.keys-help-line dd {
+  margin: 0;
 }
 
 .section-title {
@@ -789,18 +860,21 @@ button.mark.tick:focus-visible::after {
   fill: var(--rule);
 }
 
-.gardener .g-stem {
+.gardener .g-stem,
+.garden-sprout .g-stem {
   fill: none;
   stroke: var(--sage);
   stroke-width: 1.8;
   stroke-linecap: round;
 }
 
-.gardener .g-leaf {
+.gardener .g-leaf,
+.garden-sprout .g-leaf {
   fill: var(--sage);
 }
 
-.gardener .g-bloom {
+.gardener .g-bloom,
+.garden-sprout .g-bloom {
   fill: var(--sheet);
   stroke: var(--sage);
   stroke-width: 2.4;
@@ -868,6 +942,61 @@ button.mark.tick:focus-visible::after {
   }
 }
 
+/* The footer: the week's garden on its soil line, then the keys. */
+.page-footer {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 56px;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* The garden leads to the Done page; its count waits for a hover, as the away line already says it. */
+.garden {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.garden-bed {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  flex: none;
+}
+
+/* Sized so the gardener's feet stand on the soil line; the drawing's empty right side is pulled in. */
+.garden .gardener {
+  width: 64px;
+  height: 64px;
+  margin: 0 -14px -5px 0;
+  flex: none;
+}
+
+.garden-sprout {
+  display: block;
+  width: 20px;
+  height: 40px;
+  flex: none;
+  overflow: visible;
+}
+
+.garden-caption {
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 6px;
+  color: var(--pencil);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.garden:not(:hover, :focus-visible) .garden-caption {
+  visibility: hidden;
+}
 
 /* The track is a real sequence: read, change, check, a second look, ready. One line, five stations. */
 .track {
