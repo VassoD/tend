@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { standing } from "@/client/lib/fix-standing";
 import { ago } from "@/client/lib/format";
 import type { FixSummary } from "@/shared/types";
+import { ActionTitle } from "./ActionTitle";
 import { Mark } from "./Mark";
 
 interface WaitingForYouProps {
@@ -21,7 +22,7 @@ export function WaitingForYou({ runs, nameOf }: WaitingForYouProps): ReactElemen
           <li key={run.id} className="row waiting-row">
             <Mark kind="waiting" />
             <a className="row-text waiting-link" href={`#fix/${run.id}`}>
-              <span className="row-action">{run.action}</span>
+              <ActionTitle text={run.action} className="row-action" as="span" />
               <span className="row-meta">
                 Claude's fix: {standing(run).words.charAt(0).toLowerCase()}
                 {standing(run).words.slice(1)}, {nameOf(run.project)}, {ago(run.endedAt ?? run.startedAt)}

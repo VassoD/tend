@@ -617,7 +617,8 @@ button.mark.tick:focus-visible::after {
   font-size: 1rem;
 }
 
-.row-text:hover:not(:disabled) .row-action {
+.row-text:hover:not(:disabled) .row-action,
+.row-text:hover:not(:disabled) .row-action .token {
   text-decoration: underline;
   text-decoration-color: var(--pencil);
   text-underline-offset: 3px;

@@ -4,6 +4,7 @@ import type { BoardActions } from "@/client/hooks/useBoard";
 import { itemAction, itemEvidence, itemMark, itemState, itemWhy } from "@/client/lib/describe";
 import { isWorkingFix } from "@/shared/fix-state";
 import type { InboxItem } from "@/shared/types";
+import { ActionTitle } from "./ActionTitle";
 import { Evidence } from "./Evidence";
 import { ItemActions } from "./ItemActions";
 import { Mark } from "./Mark";
@@ -48,7 +49,7 @@ export function Row({ item, projectName, isOpen, isConfirmingDelete, actions, on
         <Mark kind={mark} />
       )}
       <button type="button" className="row-text" aria-expanded={isOpen} onClick={onOpen}>
-        <span className="row-action">{action}</span>
+        <ActionTitle text={action} className="row-action" as="span" />
         {meta && <span className={`row-meta${item.broken && !isClaudeOnIt ? " broken" : ""}`}>{meta}</span>}
       </button>
       {isOpen && (
