@@ -1,0 +1,104 @@
+import { Hono } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { z } from "zod";
+import { type ApiError, addTodoBody, findingBody, setDoneBody } from "../shared/types.js";
+import { buildBoard } from "./board.js";
+import type { Checker } from "./checker.js";
+import { ForbiddenError, TendError, ValidationError } from "./errors.js";
+import type { Store } from "./store.js";
+
+/** Header the page sends on every change. A form on another site cannot set it without a CORS preflight we never answer. */
+export const CLIENT_HEADER = "x-tend";
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export interface AppDeps {
+  store: Store;
+  checker: Checker;
+  log?: (entry: Record<string, unknown>) => void;
+}
+
+function hostName(url: string): string | undefined {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+async function parseBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    throw new ValidationError("The request body must be JSON.");
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new ValidationError("The request body has an unexpected shape.");
+  return parsed.data;
+}
+
+export function createApp({ store, checker, log = () => undefined }: AppDeps): Hono {
+  const app = new Hono();
+
+  app.onError((error, context) => {
+    const known = error instanceof TendError ? error : undefined;
+    if (!known) log({ level: "error", message: "unexpected error", path: context.req.path, error: String(error) });
+    const body: ApiError = {
+      error: { code: known?.code ?? "INTERNAL", message: known?.message ?? "Something went wrong on the server." },
+    };
+    return context.json(body, (known?.status ?? 500) as ContentfulStatusCode);
+  });
+
+  // Only this machine: a page on another site cannot read or change your data,
+  // even through DNS rebinding, because its Host and Origin are not local.
+  app.use("/api/*", async (context, next) => {
+    // The request URL is built from the Host header, so this also checks Host.
+    if (!LOCAL_HOSTS.has(hostName(context.req.url) ?? "")) throw new ForbiddenError("Local requests only.");
+    if (context.req.method !== "GET") {
+      const origin = context.req.header("origin");
+      if (origin && !LOCAL_HOSTS.has(hostName(origin) ?? "")) {
+        throw new ForbiddenError("Local pages only.");
+      }
+      if (context.req.header(CLIENT_HEADER) !== "1") throw new ForbiddenError("Missing client header.");
+    }
+    await next();
+  });
+
+  app.get("/api/board", async (context) => {
+    const [data, facts, review] = await Promise.all([store.readProjects(), store.readFacts(), store.readReview()]);
+    return context.json({ data: buildBoard(data, facts, review, checker.isRunning) });
+  });
+
+  app.post("/api/todos", async (context) => {
+    const body = await parseBody(context.req.raw, addTodoBody);
+    return context.json({ data: await store.addTodo(body.project, body.text) }, 201);
+  });
+
+  app.patch("/api/todos/:id", async (context) => {
+    const body = await parseBody(context.req.raw, setDoneBody);
+    return context.json({ data: await store.setTodoDone(context.req.param("id"), body.done) });
+  });
+
+  app.delete("/api/todos/:id", async (context) => {
+    await store.deleteTodo(context.req.param("id"));
+    return context.body(null, 204);
+  });
+
+  app.post("/api/findings/accept", async (context) => {
+    const body = await parseBody(context.req.raw, findingBody);
+    return context.json({ data: await store.acceptFinding(body.id) });
+  });
+
+  app.post("/api/findings/dismiss", async (context) => {
+    const body = await parseBody(context.req.raw, findingBody);
+    await store.dismissFinding(body.id);
+    return context.body(null, 204);
+  });
+
+  app.post("/api/check", (context) => {
+    const started = checker.start((ok) => log({ level: ok ? "info" : "error", message: "fact check finished", ok }));
+    return context.json({ data: { started } }, started ? 202 : 409);
+  });
+
+  return app;
+}
