@@ -1,42 +1,88 @@
-import { type ReactElement, useMemo, useRef, useState } from "react";
-import { Away } from "./components/Away";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { InboxItem } from "@/shared/types";
+import { AddTodo } from "./components/AddTodo";
+import { AwayLine } from "./components/AwayLine";
 import { DoneView } from "./components/DoneView";
+import { Everything } from "./components/Everything";
+import { FirstThing } from "./components/FirstThing";
 import { Masthead } from "./components/Masthead";
-import { OneThing } from "./components/OneThing";
-import { Plate } from "./components/Plate";
 import { ProjectsView } from "./components/ProjectsView";
-import { TimeBand } from "./components/TimeBand";
+import { Row } from "./components/Row";
+import { WatchFor } from "./components/WatchFor";
 import { useBoard, useBoardActions, useRecordVisit } from "./hooks/useBoard";
 import { useKeys } from "./hooks/useKeys";
 import { useNotToday } from "./hooks/useSnooze";
 import { itemKey } from "./lib/describe";
+import { sinceVisit } from "./lib/format";
 
 export type View = "brief" | "projects" | "done";
+
+const VIEWS: View[] = ["brief", "projects", "done"];
+
+function viewFromHash(): View {
+  const hash = window.location.hash.slice(1);
+  return VIEWS.find((view) => view === hash) ?? "brief";
+}
+
+/** The view lives in the address (#projects), so it can be bookmarked and the back button works. */
+function useHashView(): [View, (view: View) => void] {
+  const [view, setViewState] = useState<View>(viewFromHash);
+  useEffect(() => {
+    const follow = (): void => setViewState(viewFromHash());
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  const setView = useCallback((next: View): void => {
+    window.location.hash = next === "brief" ? "" : next;
+    setViewState(next);
+  }, []);
+  return [view, setView];
+}
+
+/** How many items follow the first one in the handover before the rest is folded away. */
+const THEN_COUNT = 4;
+
+function groupByProject(items: InboxItem[]): [string, InboxItem[]][] {
+  const groups = new Map<string, InboxItem[]>();
+  for (const item of items) groups.set(item.project, [...(groups.get(item.project) ?? []), item]);
+  return [...groups.entries()];
+}
 
 export function App(): ReactElement {
   useRecordVisit();
   const board = useBoard();
   const actions = useBoardActions();
   const { isPutOff, putOff } = useNotToday();
-  const [view, setView] = useState<View>("brief");
+  const [view, setView] = useHashView();
   const [openKey, setOpenKey] = useState<string | undefined>(undefined);
+  const [toggledGroups, setToggledGroups] = useState<Set<string>>(new Set());
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const addInput = useRef<HTMLInputElement>(null);
 
   const projects = board.data?.projects ?? [];
   const names = useMemo(() => new Map(projects.map((project) => [project.slug, project.name])), [projects]);
+  const name = (slug: string): string => names.get(slug) ?? slug;
   const inbox = board.data?.inbox ?? [];
   const first = inbox.find((item) => !isPutOff(itemKey(item)));
-  const plate = inbox.filter((item) => item !== first);
-  const keys = plate.map(itemKey);
-  const open = plate.find((item) => itemKey(item) === openKey);
+  const others = inbox.filter((item) => item !== first);
+  const then = others.slice(0, THEN_COUNT);
+  const groups = groupByProject(others.slice(THEN_COUNT));
+  const groupOf = new Map(groups.flatMap(([project, items]) => items.map((item) => [itemKey(item), project])));
+  // A group opens when you open it, or when the keyboard moves onto one of its items.
+  const openGroups = new Set(toggledGroups);
+  const openGroup = openKey ? groupOf.get(openKey) : undefined;
+  if (openGroup) openGroups.add(openGroup);
+
+  const keys = [...then, ...groups.flatMap(([, items]) => items)].map(itemKey);
+  const open = others.find((item) => itemKey(item) === openKey);
+  /** Keys act on the open item, or on the first thing when nothing is open. */
+  const target = open ?? first;
 
   const openItem = (key: string | undefined): void => {
     setConfirmingDelete(null);
     setView("brief");
     setOpenKey((current) => (current === key ? undefined : key));
   };
-  /** From the band or the away column: the one thing is already open, anything else opens in the plate. */
   const pick = (key: string): void => {
     if (first && itemKey(first) === key) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -46,14 +92,21 @@ export function App(): ReactElement {
     setView("brief");
     setOpenKey(key);
   };
+  const toggleGroup = (project: string): void => {
+    setToggledGroups((current) => {
+      const next = new Set(current);
+      if (next.has(project)) next.delete(project);
+      else next.add(project);
+      return next;
+    });
+    if (openGroup === project) setOpenKey(undefined);
+  };
   const move = (step: number): void => {
     const index = openKey ? keys.indexOf(openKey) : -1;
     const next = keys[Math.max(0, Math.min(keys.length - 1, index + step))];
     setConfirmingDelete(null);
     setOpenKey(next);
   };
-  /** Keys act on the open plate item, or on the one thing when nothing is open. */
-  const target = open ?? first;
 
   useKeys({
     j: () => move(1),
@@ -96,6 +149,7 @@ export function App(): ReactElement {
   });
 
   const failure = Object.values(actions).find((mutation) => mutation.isError)?.error;
+  const since = board.data?.away.since;
 
   return (
     <div className="page">
@@ -105,32 +159,61 @@ export function App(): ReactElement {
       {board.isPending && <p className="loading">Reading your projects…</p>}
 
       {board.data && view === "brief" && (
-        <>
-          <TimeBand events={board.data.timeline} since={board.data.away.since} names={names} onPick={pick} />
-          <div className="columns">
-            <Away away={board.data.away} names={names} onPick={pick} />
-            <div className="today">
-              <OneThing
-                item={first}
-                projectName={first ? (names.get(first.project) ?? first.project) : ""}
-                actions={actions}
-                onPutOff={() => first && putOff(itemKey(first))}
-              />
-              <Plate
-                items={plate}
-                projects={projects}
-                names={names}
-                openKey={openKey}
-                confirmingDelete={confirmingDelete}
-                addInput={addInput}
-                actions={actions}
-                onOpen={openItem}
-              />
-            </div>
+        <div className="sheet">
+          <div className="note">
+            <p className="note-heading">{since ? `Handover, ${sinceVisit(since)}` : "Handover for the past week"}</p>
+            <FirstThing
+              item={first}
+              projectName={first ? name(first.project) : ""}
+              actions={actions}
+              onPutOff={() => first && putOff(itemKey(first))}
+            />
+            {then.length > 0 && (
+              <section className="then" aria-labelledby="then-title">
+                <h2 id="then-title" className="section-title">
+                  Then
+                </h2>
+                <ol className="rows">
+                  {then.map((item) => {
+                    const key = itemKey(item);
+                    return (
+                      <Row
+                        key={key}
+                        item={item}
+                        projectName={name(item.project)}
+                        isOpen={key === openKey}
+                        isConfirmingDelete={item.type === "todo" && confirmingDelete === item.todo.id}
+                        actions={actions}
+                        onOpen={() => openItem(key)}
+                      />
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+            <AwayLine away={board.data.away} names={names} />
+            <Everything
+              groups={groups}
+              names={names}
+              openGroups={openGroups}
+              openKey={openKey}
+              confirmingDelete={confirmingDelete}
+              actions={actions}
+              onToggleGroup={toggleGroup}
+              onOpen={openItem}
+            />
           </div>
-        </>
+          <aside className="margin" aria-label="Write it down and dates ahead">
+            <AddTodo
+              projects={projects}
+              inputRef={addInput}
+              onAdd={(project, text, due) => actions.addTodo.mutateAsync({ project, text, ...(due ? { due } : {}) })}
+            />
+            <WatchFor events={board.data.timeline} names={names} onPick={pick} />
+          </aside>
+        </div>
       )}
-      {board.data && view === "projects" && <ProjectsView projects={projects} />}
+      {board.data && view === "projects" && <ProjectsView projects={projects} items={inbox} />}
       {board.data && view === "done" && (
         <DoneView
           done={board.data.done}
@@ -140,8 +223,8 @@ export function App(): ReactElement {
       )}
 
       <p className="keys">
-        <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> do, <kbd>n</kbd> not today, <kbd>d</kbd> dismiss, <kbd>a</kbd> add,{" "}
-        <kbd>r</kbd> check now
+        <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>n</kbd> not today, <kbd>d</kbd> not a
+        problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
       </p>
     </div>
   );

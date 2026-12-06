@@ -31,13 +31,16 @@ export function AddTodo({ projects, inputRef, onAdd }: AddTodoProps): ReactEleme
   };
 
   return (
-    <form className="add" onSubmit={submit}>
+    <form className="add" onSubmit={submit} aria-labelledby="add-title">
+      <h2 id="add-title" className="section-title">
+        Write it down
+      </h2>
       <input
         ref={inputRef}
         className="add-text"
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder="Write down what you must not forget"
+        placeholder="What must you not forget?"
         aria-label="New todo"
         maxLength={500}
       />
@@ -62,7 +65,7 @@ export function AddTodo({ projects, inputRef, onAdd }: AddTodoProps): ReactEleme
           />
         </label>
         <button type="submit" className="add-keep" disabled={isSaving || text.trim().length === 0}>
-          Keep it
+          Add
         </button>
       </div>
     </form>

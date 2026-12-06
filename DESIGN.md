@@ -2,43 +2,67 @@
 
 ## Product and audience
 
-A local page that tells one developer, each morning, what to do today across all her projects, so nothing gets forgotten. She opens it once a day, often with a lot on her mind. In the first five seconds she should see the one thing to do and whether anything broke.
+A local page that tells one developer, each morning, what to do first across all her projects and why, so nothing gets forgotten. She has many projects at once, forgets what is out of sight, and opens the page once a day with a lot on her mind. In the first five seconds she needs the first action, the reason, and whether anything is broken. The data is thin: a few findings, a dozen todos, two or three dates.
 
-## Direction: Morning brief
+## Direction: Handover
 
-One bold element, the **time band**: the last visit on the left (tinted), a Today line at 30% of the width, and what breaks later on the right. The Today line runs down into the page and separates the past ("While you were away") from today (the one thing, then the plate). The rest of the page stays quiet.
+The brief reads like a shift handover note from yesterday-you and the review agent to today-you. This comes from nursing handovers: say first where to focus, say plainly what is unfinished, list what to watch. It also borrows Axios's "why it matters".
+
+- **Note (left):**
+  - "Handover, since Thursday evening".
+  - The **first action** as one large serif sentence, with its state ("Broken since 30 Nov, Inteply") above it and "Why it matters." under it.
+  - **Then:** the next four items.
+  - **While you were away:** one sentence.
+  - **Everything else:** folded by project.
+- **Margin (right, after one vertical rule):** "Write it down" (quick capture) and "Watch for" (dates ahead). On narrow screens the margin moves to just after "Then".
+- **Projects:** worst first. Each project gets a 21-day strip of commit cells, like a status page's uptime bars, plus its facts.
+
+Ranking lives in `src/server/board.ts`:
+1. What is already broken comes first, except a broken low-severity finding, which ranks with medium ones.
+2. Then serious findings and todos due within 3 days.
+3. Then your todos, oldest first.
+4. Then smaller findings.
+
+A todo made from a finding keeps that finding's urgency and date.
 
 ## Tokens
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Background | #F3F4F1 | #121412 |
-| Ink | #1B1D1A | #E6E8E3 |
-| Slate (secondary text, rules) | #6E7470 | #959B96 |
-| Sage: done, calm | #5C7A62 | #7DAF84 |
-| Amber: due, medium | #C98A1B | #E6B24C |
-| Berry: broken, high | #9E2F4E | #D9607F |
+| Paper | #F6F6F3 | #121412 |
+| Sheet (open rows, inputs) | #FDFDFB | #191B19 |
+| Ink | #1C1E1B | #E6E8E3 |
+| Pencil (secondary text) | #6B706B | #9AA09B |
+| Rule | #DCDDD7 | #2E332F |
+| Berry: broken | #9E2F4E | #D9607F |
+| Amber: a date ahead | #B7791F | #E0A84A |
+| Sage: done, commits | #5C7A62 | #7DAF84 |
 
-- **Headings, the one thing, section titles:** Iowan Old Style, then Charter and Georgia as fallbacks.
-- **Interface text:** system-ui. Figures use tabular numbers.
-- **Layout:** the brief grid is 30% / 70%, matching `PAST_SHARE` in `src/client/lib/timeline.ts`. Text is left aligned and at most about 70 characters per line.
+- **The note** (first action, why, section titles, the away sentence): Iowan Old Style, then Charter and Georgia as fallbacks. **Controls and lists:** system-ui. Figures use tabular numbers.
+- **Headline:** 2.4rem (1.9rem on phones). Model ids and versions wrap whole, never inside.
+- **Layout:** the note is at most 66ch wide; the margin is 300px, with a 56px gap.
 
 ## Marks
 
-The same small shapes appear everywhere a status appears:
+The same shape means the same thing everywhere (brief, projects):
 
-- **Berry filled square:** high or broken.
-- **Amber ring:** medium.
-- **Slate ring:** low.
-- **Hollow circle:** a todo; click it to tick it.
-- **Sage dot:** done.
-- **Amber diamond:** a deadline.
-- **Slate tick:** commits on a day.
+- **Berry square:** broken.
+- **Ink dot:** serious.
+- **Pencil ring:** worth a look.
+- **Ink circle:** your todo; click it to tick it.
+- **Amber diamond:** a date ahead.
+- **Sage dot:** done, or nothing on the plate.
+
+## Words
+
+- A finding is "taken on" (it becomes a todo). A todo is "Done". A finding you disagree with is "Not a problem". "Not today" puts the first item off until tomorrow.
+- States never blame: "Broken since 30 Nov", "Due in 3 days", "Noted 12 days ago". A fresh todo shows no date at all.
 
 ## Avoid
 
-- Monospace labels, all-caps labels and middle dots.
+- Monospace labels, all-caps labels, middle dots.
 - Cream with terracotta.
-- Identical cards.
-- Decorative motion.
-- Colour that is not a status signal.
+- Identical cards and dense newspaper columns.
+- Decorative motion. The only motion is the group chevron turning when you open a group.
+- Colour that is not a status.
+- More than one large sentence on the page.
