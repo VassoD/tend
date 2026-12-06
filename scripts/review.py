@@ -45,6 +45,7 @@ MAX_SCANNED_FILE_BYTES = 512 * 1024
 
 SEVERITIES = ("high", "medium", "low")
 KINDS = ("model", "dependency", "security", "ci", "todo-done", "docs", "other")
+FIX_MODELS = ("haiku", "sonnet", "opus")
 
 SKIPPED_FILES = re.compile(r"(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|uv\.lock|Cargo\.lock|.*\.min\.js|.*\.map)$")
 SCANNED_EXTENSIONS = {
@@ -319,13 +320,23 @@ Rules:
 - Keep finding ids stable across runs: "<kind>:<short-subject>", lowercase, e.g. "model:gpt-4o-2024-05-13",
   "dependency:next-14", "todo-done:<todoId>". Reuse an id from "previousFindings" when it is the same issue.
 - Do not report ids listed in "dismissed".
+- For each finding Claude could fix in code, pick the smallest model that will do it well, with one sentence why
+  ("fixModel", "fixModelWhy"). Same scale as tend's own (src/server/model-pick.ts):
+  - haiku: a mechanical change with an obvious answer, in one or two places: swap a model id, bump a patch or
+    minor version, fix a typo or a doc line, delete a stale file.
+  - sonnet: an ordinary change with a known approach, across a few files: a major bump with small API changes,
+    an audit fix in the lockfile, a small feature, a bug whose cause is clear.
+  - opus: the cause is unknown or the change is risky: a failing build or deploy to investigate, a framework
+    major upgrade, security or auth, data or migrations, a change across many files.
+  For "todo-done", or anything that is not a code change, use null for both.
 - Never use em dashes. Plain, short sentences.
 
 Reply with exactly this shape:
 {{"summary": "one or two sentences for the whole run",
   "projects": {{"<slug>": [{{"id": "...", "severity": "high|medium|low", "kind": "model|dependency|security|ci|todo-done|docs|other",
     "title": "short", "detail": "what is wrong and what to do", "evidence": "source", "suggestedTodo": "todo text or null",
-    "todoId": "id of the todo, only for todo-done, else null", "dueDate": "YYYY-MM-DD or null"}}]}}}}
+    "todoId": "id of the todo, only for todo-done, else null", "dueDate": "YYYY-MM-DD or null",
+    "fixModel": "haiku|sonnet|opus or null", "fixModelWhy": "one sentence or null"}}]}}}}
 Every project below must appear under "projects", with an empty list when there is nothing to report.
 
 Projects to review:
@@ -378,10 +389,13 @@ def clean_finding(slug: str, raw: object, todo_ids: set) -> "dict | None":
         due_date = ""
     if raw["kind"] == "todo-done" and todo_id not in todo_ids:
         return None
+    fix_model = text("fixModel").lower()
+    picked = {"fixModel": fix_model, "fixModelWhy": text("fixModelWhy")} if fix_model in FIX_MODELS else {}
     return {
         "id": f"{slug}/{finding_id}", "project": slug, "severity": raw["severity"], "kind": raw["kind"],
         "title": text("title"), "detail": text("detail"), "evidence": text("evidence"),
         "suggestedTodo": text("suggestedTodo") or None, "todoId": todo_id or None, "dueDate": due_date or None,
+        **picked,
     }
 
 

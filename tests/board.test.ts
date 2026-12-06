@@ -213,7 +213,7 @@ describe("checkFindings", () => {
     };
     const inbox = buildInbox(projectsFile(), review, new Date(NOW));
     expect(keys(inbox)).toEqual(["alpha/ci:cccccccccccc", "alpha/high"]);
-    expect(inbox[0]).toMatchObject({ broken: true, due: "2026-12-06" });
+    expect(inbox[0]).toMatchObject({ broken: true, due: "2026-12-06", finding: { fixModel: "opus" } });
 
     const dismissed = buildInbox(projectsFile({ dismissed: ["alpha/ci:cccccccccccc"] }), review, new Date(NOW));
     expect(keys(dismissed)).toEqual(["alpha/high"]);

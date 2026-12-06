@@ -34,6 +34,8 @@ export function checkFindings(facts: FactsData): Finding[] {
         todoId: null,
         firstSeenAt: failedAt,
         dueDate: failedAt.slice(0, 10),
+        fixModel: "opus",
+        fixModelWhy: "The cause is unknown and the log may need a login, so it takes investigating.",
       },
     ];
   });

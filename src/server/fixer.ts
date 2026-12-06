@@ -9,6 +9,7 @@ import { itemAction, itemEvidence, itemKey, itemWhy } from "../shared/item.js";
 import type { FixFile, FixReview, FixRun, FixStep, FixSummary, InboxItem } from "../shared/types.js";
 import { ConflictError, EditorError, NotFoundError, PublishError, StorageError } from "./errors.js";
 import { applyEvent, applyReviewEvent, branchName, commitSubject } from "./fix-events.js";
+import { FALLBACK_PICK, pickModel } from "./model-pick.js";
 import {
   mergeMethod,
   PULL_REQUEST_FIELDS,
@@ -19,10 +20,8 @@ import {
 } from "./pull-request.js";
 
 const CLAUDE = process.env.TEND_CLAUDE ?? "claude";
-/** Fixing code is worth the strongest model; the daily review uses a cheaper one. */
-const FIX_MODEL = process.env.TEND_FIX_MODEL ?? "opus";
-/** The second look catches what the fixer missed, so it gets the same strength by default. */
-const REVIEW_MODEL = process.env.TEND_REVIEW_MODEL ?? FIX_MODEL;
+/** The second look catches what the fixer missed, whichever model fixed it, so it gets the strongest by default. */
+const REVIEW_MODEL = process.env.TEND_REVIEW_MODEL ?? "opus";
 /** A command that opens a folder in your editor. */
 const EDITOR = process.env.TEND_EDITOR ?? "code";
 const GH = process.env.TEND_GH ?? "gh";
@@ -514,7 +513,8 @@ export class Fixer {
 
   private async prepareAndRun(run: FixRun, item: InboxItem, projectPath: string): Promise<void> {
     const repo = (await git(["rev-parse", "--show-toplevel"], projectPath)).trim();
-    const base = await startingPoint(repo);
+    const [base, modelPick] = await Promise.all([startingPoint(repo), pickModel(this.claude, item, repo)]);
+    await this.update(run.id, { modelPick });
     const branches = new Set((await git(["branch", "--format=%(refname:short)"], repo)).split("\n").filter(Boolean));
     const branch = branchName(run.action, branches);
     const worktree = path.join(this.worktreeRoot, run.id);
@@ -523,7 +523,14 @@ export class Fixer {
     this.worktrees.set(run.id, { repo, path: worktree });
     await linkNodeModules(repo, worktree);
     await this.update(run.id, { branch, status: "running" });
-    this.log({ level: "info", message: "fix started", id: run.id, project: run.project, branch });
+    this.log({
+      level: "info",
+      message: "fix started",
+      id: run.id,
+      project: run.project,
+      branch,
+      model: modelPick.model,
+    });
     await this.fixRound(run.id, worktree, [], prompt(item, worktree, branch));
   }
 
@@ -583,7 +590,7 @@ export class Fixer {
       args: [
         ...extraArgs,
         "--model",
-        FIX_MODEL,
+        this.get(id).modelPick?.model ?? FALLBACK_PICK.model,
         "--permission-mode",
         "acceptEdits",
         "--strict-mcp-config",

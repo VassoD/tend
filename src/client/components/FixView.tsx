@@ -11,6 +11,7 @@ import { FixList } from "./FixList";
 import { FixOutcome } from "./FixOutcome";
 import { FilePath, Plan, StepList } from "./FixSteps";
 import { Gardener } from "./Gardener";
+import { ModelFact } from "./ModelFact";
 import { Prose } from "./Prose";
 
 const STATIONS = ["Reading", "Changing", "Checking", "Second look", "Ready for you"];
@@ -220,6 +221,7 @@ function LiveWork({
               <dt>Branch</dt>
               <dd>{run.branch || "being made"}</dd>
             </div>
+            <ModelFact run={run} />
             <div>
               <dt>Time</dt>
               <dd className="figure">

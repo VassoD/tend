@@ -16,6 +16,7 @@ import {
 } from "@/server/fix-events";
 import { ALLOWED_TOOLS, DISALLOWED_TOOLS, Fixer } from "@/server/fixer";
 import { recordMerges } from "@/server/merge-watch";
+import { FALLBACK_PICK, parseTriage, pickFromItem } from "@/server/model-pick";
 import {
   mergedNote,
   mergeMethod,
@@ -26,7 +27,7 @@ import {
 } from "@/server/pull-request";
 import { Store } from "@/server/store";
 import type { FixRun, InboxItem } from "@/shared/types";
-import { projectsFile, type TempData, tempData } from "./helpers";
+import { finding, projectsFile, type TempData, tempData } from "./helpers";
 
 const FAKE_CLAUDE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-claude.mjs");
 const FAKE_GH = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-gh.mjs");
@@ -480,6 +481,60 @@ describe("Fixer", () => {
     expect(git("rev-parse", "main").trim()).not.toBe(git("rev-parse", "origin/main").trim());
   });
 
+  it("should size a todo you wrote with a quick look, and keep that model when you send the fix back", async () => {
+    const log = path.join(data.dir, "models.txt");
+    const triageLog = path.join(data.dir, "triage-prompt.txt");
+    process.env.FAKE_CLAUDE_MODEL_LOG = log;
+    process.env.FAKE_CLAUDE_TRIAGE_LOG = triageLog;
+    process.env.FAKE_CLAUDE_TRIAGE = "haiku";
+    try {
+      const fixer = new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees"), claude: FAKE_CLAUDE });
+      const started = await fixer.start({ item, projectPath: repo });
+      const ready = await waitFor(fixer, started.id, ["ready", "failed"]);
+      expect(ready.modelPick).toEqual({ model: "haiku", why: "One file and a clear cause.", by: "triage" });
+      expect(readFileSync(triageLog, "utf8")).toContain("Make add add");
+
+      await fixer.sendBack(started.id, "Add a test for add.");
+      await waitFor(fixer, started.id, ["ready", "failed"]);
+      expect(readFileSync(log, "utf8")).toBe("haiku\nhaiku\n");
+    } finally {
+      delete process.env.FAKE_CLAUDE_MODEL_LOG;
+      delete process.env.FAKE_CLAUDE_TRIAGE_LOG;
+      delete process.env.FAKE_CLAUDE_TRIAGE;
+    }
+  });
+
+  it("should run a finding on the model the review picked, without a second sizing", async () => {
+    const log = path.join(data.dir, "models.txt");
+    const triageLog = path.join(data.dir, "triage-prompt.txt");
+    process.env.FAKE_CLAUDE_MODEL_LOG = log;
+    process.env.FAKE_CLAUDE_TRIAGE_LOG = triageLog;
+    try {
+      const picked: InboxItem = {
+        type: "finding",
+        rank: 1,
+        project: "alpha",
+        broken: false,
+        finding: finding({
+          id: "alpha/model:old",
+          project: "alpha",
+          title: "Retired model id",
+          fixModel: "sonnet",
+          fixModelWhy: "Three files call the model.",
+        }),
+      };
+      const fixer = new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees"), claude: FAKE_CLAUDE });
+      const started = await fixer.start({ item: picked, projectPath: repo });
+      const ready = await waitFor(fixer, started.id, ["ready", "failed"]);
+      expect(ready.modelPick).toEqual({ model: "sonnet", why: "Three files call the model.", by: "review" });
+      expect(existsSync(triageLog)).toBe(false);
+      expect(readFileSync(log, "utf8")).toBe("sonnet\n");
+    } finally {
+      delete process.env.FAKE_CLAUDE_MODEL_LOG;
+      delete process.env.FAKE_CLAUDE_TRIAGE_LOG;
+    }
+  });
+
   it("should start many fixes in one project at the same moment without git tripping over itself", async () => {
     const count = 8;
     const fixer = new Fixer(data.dir, {
@@ -718,5 +773,27 @@ describe("pull requests", () => {
       "rebase"
     );
     expect(mergeMethod("")).toBe("squash");
+  });
+});
+
+describe("model pick", () => {
+  const source = finding({ id: "alpha/dependency:next", project: "alpha", fixModel: "opus", fixModelWhy: "A major." });
+
+  it("should read the model and the reason from a triage, and refuse a model that is not ours", () => {
+    expect(parseTriage("MODEL: Sonnet\nWHY: A few files.")).toEqual({
+      model: "sonnet",
+      why: "A few files.",
+      by: "triage",
+    });
+    expect(parseTriage("MODEL: gpt-5\nWHY: Big.")).toBeUndefined();
+    expect(parseTriage("")).toBeUndefined();
+    expect(FALLBACK_PICK.model).toBe("opus");
+  });
+
+  it("should keep the finding's pick on a todo made from it, and have none for a todo you wrote", () => {
+    const todo = { id: "t-12345678", project: "alpha", text: "Upgrade next", done: false, createdAt: "2026-12-01" };
+    const base = { type: "todo" as const, rank: 1, project: "alpha", broken: false, todo };
+    expect(pickFromItem({ ...base, source })).toEqual({ model: "opus", why: "A major.", by: "review" });
+    expect(pickFromItem(base)).toBeUndefined();
   });
 });

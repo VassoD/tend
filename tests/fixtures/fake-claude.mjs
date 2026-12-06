@@ -2,10 +2,19 @@
 // Stands in for `claude -p --output-format stream-json` in tests: reads the prompt, then plays
 // one of three parts and prints the events Claude Code would print:
 // the fixer (fixes math.js, with a helper), the fixer sent back (--resume), or the second look.
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const input = readFileSync(0, "utf8");
+// The quick look that sizes a task before the fix: plain text, two lines.
+if (input.startsWith("Pick the model")) {
+  if (process.env.FAKE_CLAUDE_TRIAGE_LOG) writeFileSync(process.env.FAKE_CLAUDE_TRIAGE_LOG, input);
+  process.stdout.write(`MODEL: ${process.env.FAKE_CLAUDE_TRIAGE ?? "sonnet"}\nWHY: One file and a clear cause.\n`);
+  process.exit(0);
+}
+if (process.env.FAKE_CLAUDE_MODEL_LOG && !input.includes("second opinion")) {
+  appendFileSync(process.env.FAKE_CLAUDE_MODEL_LOG, `${process.argv[process.argv.indexOf("--model") + 1]}\n`);
+}
 const file = path.join(process.cwd(), "math.js");
 const print = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 const tool = (id, name, toolInput, parent = null) =>

@@ -21,6 +21,7 @@ import { duration, plural } from "@/client/lib/format";
 import { type FixPullRequest, type FixRun, SEND_BACK_MAX_CHARS } from "@/shared/types";
 import { DiffBlock, Plan, StepList } from "./FixSteps";
 import { Mark } from "./Mark";
+import { ModelFact } from "./ModelFact";
 import { Markdown, Prose } from "./Prose";
 
 /** The brief's marks: a sage tick for fine, a pencil ring for worth a look, berry for broken, a sprout while working. */
@@ -371,12 +372,7 @@ function Facts({ run }: { run: FixRun }): ReactElement {
         <dt>Branch</dt>
         <dd>{run.branch}</dd>
       </div>
-      {run.model && (
-        <div>
-          <dt>Model</dt>
-          <dd>{run.model}</dd>
-        </div>
-      )}
+      <ModelFact run={run} />
       {run.review?.model && (
         <div>
           <dt>Second look</dt>

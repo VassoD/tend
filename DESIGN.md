@@ -71,6 +71,7 @@ Watching Claude work should feel like looking over a gardener's shoulder, not wa
 - **Steps:** plain words. Alike steps in a row share a line ("Read 4 pages on platform.claude.com", "Typecheck (3 times)"); the raw command sits under it in small code. Long notes fold to their opening with "Show all". A refused tool shows a berry mark and "Not allowed".
 - **Files** appear as soon as Claude edits them ("being changed"), with counts once it finishes. Folder in small pencil above the file name.
 - **Helpers:** a helper's own words never become notes in the steps; its answer is kept whole as its report.
+- **Model:** the margin says which model the fix runs on (Haiku, Sonnet or Opus), with the reason and who picked it in small pencil under it. The exact model id shows on hover.
 
 ### Ready: one page that finishes
 

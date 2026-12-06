@@ -1410,6 +1410,14 @@ button.mark.tick:focus-visible::after {
   overflow-wrap: anywhere;
 }
 
+.fix-facts .model-why {
+  display: block;
+  margin-top: 2px;
+  color: var(--pencil);
+  font-size: 13px;
+  overflow-wrap: break-word;
+}
+
 code {
   font:
     0.88em / 1 ui-monospace,

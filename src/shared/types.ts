@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const PROJECT_STATUSES = ["active", "paused", "archived"] as const;
 export const SEVERITIES = ["high", "medium", "low"] as const;
+/** The models a fix can run on, smallest first: Claude Code's aliases for the latest of each. */
+export const FIX_MODELS = ["haiku", "sonnet", "opus"] as const;
 
 export const projectSchema = z.object({
   slug: z.string().regex(/^[a-z0-9-]{1,60}$/),
@@ -49,6 +51,10 @@ export const findingSchema = z.object({
   firstSeenAt: z.string().catch(""),
   /** When it breaks or broke: a shutdown, an end of life. Missing when the review found no date. */
   dueDate: day.nullable().catch(null),
+  /** The model whoever found it thinks the fix needs, from Haiku for a mechanical change to Opus for an unknown cause. */
+  fixModel: z.enum(FIX_MODELS).optional().catch(undefined),
+  /** Why that model, in one sentence. */
+  fixModelWhy: z.string().optional().catch(undefined),
 });
 
 /** data/review.json: written by scripts/review.py. */
@@ -122,6 +128,7 @@ export const factsFileSchema = z.object({
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export type Severity = (typeof SEVERITIES)[number];
+export type FixModel = (typeof FIX_MODELS)[number];
 export type Project = z.infer<typeof projectSchema>;
 export type Todo = z.infer<typeof todoSchema>;
 export type ProjectsFile = z.infer<typeof projectsFileSchema>;
@@ -290,6 +297,14 @@ export interface FixPullRequest {
   itemDone?: boolean;
 }
 
+/** Which model a fix runs on, why, and who decided. */
+export interface ModelPick {
+  model: FixModel;
+  why: string;
+  /** "review": the daily review that found it. "check": tend's own check. "triage": Haiku sized it at the start. */
+  by: "review" | "check" | "triage" | "fallback";
+}
+
 /** One attempt by Claude to fix one item, in its own git worktree and branch. */
 export interface FixRun {
   id: string;
@@ -300,7 +315,10 @@ export interface FixRun {
   status: FixStatus;
   startedAt: string;
   endedAt?: string;
+  /** The model Claude Code reported, like claude-sonnet-5-5. */
   model?: string;
+  /** The model picked for this task before it started, and why. */
+  modelPick?: ModelPick;
   steps: FixStep[];
   plan?: FixPlanItem[];
   files: FixFile[];
