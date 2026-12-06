@@ -230,8 +230,8 @@ export function App(): ReactElement {
       )}
 
       <p className="keys">
-        <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>f</kbd> let Claude fix it, <kbd>n</kbd> not
-        today, <kbd>d</kbd> not a problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
+        <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>f</kbd> <kbd>f</kbd> let Claude fix it,{" "}
+        <kbd>n</kbd> not today, <kbd>d</kbd> not a problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
       </p>
     </div>
   );
