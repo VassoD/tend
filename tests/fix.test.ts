@@ -411,6 +411,26 @@ describe("Fixer", () => {
     expect(fixer.get(first.id).status).toBe("ready");
   });
 
+  it("should never stage or keep the node_modules links it made, even when .gitignore only ignores folders", async () => {
+    writeFileSync(path.join(repo, ".gitignore"), "node_modules/\n");
+    execFileSync("mkdir", ["-p", path.join(repo, "node_modules", "dep"), path.join(repo, "app", "node_modules")]);
+    writeFileSync(path.join(repo, "app", "index.js"), "export {};\n");
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "chore: add an app");
+
+    const fixer = new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees"), claude: FAKE_CLAUDE });
+    const started = await fixer.start({ item, projectPath: repo });
+    const run = await waitFor(fixer, started.id, ["ready", "failed"]);
+    expect(run.status).toBe("ready");
+    expect(existsSync(path.join(data.dir, "worktrees", run.id, "node_modules", "dep"))).toBe(true);
+
+    expect(run.files.map((file) => file.path)).toEqual(["math.js"]);
+    expect(await fixer.diff(run.id)).not.toContain("node_modules");
+
+    await fixer.keep(run.id);
+    expect(git("show", "--name-only", "--format=", run.branch).trim()).toBe("math.js");
+  });
+
   it("should start many fixes in one project at the same moment without git tripping over itself", async () => {
     const count = 8;
     const fixer = new Fixer(data.dir, {

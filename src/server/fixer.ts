@@ -33,7 +33,8 @@ const REVIEW_TIMEOUT_MS = 10 * 60 * 1000;
 const REVIEW_DIFF_CHARS = 60_000;
 const GIT_TIMEOUT_MS = 60 * 1000;
 const NODE_MODULES_DEPTH = 4;
-const SKIPPED_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".venv"]);
+const NODE_MODULES = "node_modules";
+const SKIPPED_DIRS = new Set([".git", NODE_MODULES, "dist", "build", ".next", ".venv"]);
 const RUNS_DIR = "fixes";
 
 /**
@@ -150,6 +151,8 @@ function prompt(item: InboxItem, worktree: string, branch: string): string {
     "- Make the smallest change that fully fixes the item. Do not refactor or fix anything else.",
     "- Run the project's own checks that relate to the change (tests, typecheck, lint) if they exist and can run here.",
     "- Do not install packages, commit, push, create branches, or touch files outside this worktree.",
+    "- node_modules here is a link tend made to the main checkout so checks can run. git status may list it: leave it",
+    "  and .gitignore alone for it. tend never stages or commits it.",
     "- Never write em dashes in code, comments or text.",
     "- If you cannot fix it safely, change nothing and say why.",
     "",
@@ -257,7 +260,7 @@ async function linkNodeModules(repo: string, worktree: string): Promise<void> {
       if (!entry.isDirectory()) continue;
       const full = path.join(dir, entry.name);
       const target = path.join(worktree, path.relative(repo, full));
-      if (entry.name === "node_modules") {
+      if (entry.name === NODE_MODULES) {
         const parentExists = await fs.stat(path.dirname(target)).then(
           () => true,
           () => false
@@ -273,6 +276,35 @@ async function linkNodeModules(repo: string, worktree: string): Promise<void> {
     }
   };
   await walk(repo, 0);
+}
+
+/**
+ * Stages Claude's change for the diff, the file counts and the commit. The node_modules links tend made are left
+ * out: a .gitignore line like "node_modules/" only matches folders, so git would otherwise take a link as a change.
+ */
+async function stageChange(worktree: string): Promise<void> {
+  await git(["add", "-A"], worktree);
+  const added = (await git(["diff", "--cached", "--name-only", "--diff-filter=A", "-z"], worktree))
+    .split("\0")
+    .filter((file) => path.basename(file) === NODE_MODULES);
+  const links: string[] = [];
+  for (const file of added) {
+    const stat = await fs.lstat(path.join(worktree, file)).catch(() => undefined);
+    if (stat?.isSymbolicLink()) links.push(file);
+  }
+  if (links.length > 0) await git(["reset", "--quiet", "--", ...links], worktree);
+}
+
+/** Removes the node_modules links tend made, so git sees nothing left over and lets the worktree go. */
+async function unlinkNodeModules(worktree: string): Promise<void> {
+  const untracked = (await git(["ls-files", "--others", "--exclude-standard", "-z"], worktree))
+    .split("\0")
+    .filter((file) => path.basename(file) === NODE_MODULES);
+  for (const file of untracked) {
+    const full = path.join(worktree, file);
+    const stat = await fs.lstat(full).catch(() => undefined);
+    if (stat?.isSymbolicLink()) await fs.unlink(full);
+  }
 }
 
 async function defaultBranch(repo: string): Promise<string> {
@@ -685,13 +717,13 @@ export class Fixer {
   /** Everything Claude changed, new files included, against the branch it started from. */
   async diff(id: string): Promise<string> {
     const { path: worktree } = this.worktreeOf(id);
-    await git(["add", "-A"], worktree);
+    await stageChange(worktree);
     return git(["diff", "--cached", "--no-color"], worktree);
   }
 
   private async changedFiles(id: string): Promise<FixFile[]> {
     const { path: worktree } = this.worktreeOf(id);
-    await git(["add", "-A"], worktree);
+    await stageChange(worktree);
     const numstat = await git(["diff", "--cached", "--numstat"], worktree);
     return numstat
       .split("\n")
@@ -713,6 +745,7 @@ export class Fixer {
     const files = await this.changedFiles(id);
     if (files.length === 0) throw new ConflictError("Nothing changed, so there is nothing to keep.");
     await git(["commit", "--quiet", "-m", commitSubject(run)], worktree);
+    await unlinkNodeModules(worktree);
     await git(["worktree", "remove", worktree], repo);
     this.worktrees.delete(id);
     return this.update(id, { status: "kept", files });
