@@ -17,6 +17,10 @@ import { NotFoundError, StorageError, ValidationError } from "./errors.js";
 export const PROJECTS_FILE = "projects.json";
 export const FACTS_FILE = "facts.json";
 export const REVIEW_FILE = "review.json";
+export const VISITS_FILE = "visits.json";
+
+/** A visit that starts within this time of the last one is the same sitting, not a new morning. */
+const SAME_VISIT_MS = 30 * 60 * 1000;
 
 const MAX_TODO_LENGTH = 500;
 const TODO_ID_PATTERN = /^t-[a-f0-9]{8}$/;
@@ -25,6 +29,18 @@ export interface ReviewData {
   ranAt?: string;
   summary?: string;
   findings: Finding[];
+}
+
+export interface Visits {
+  /** Start of the visit before this one: "since you last looked" counts from here. */
+  previous?: string;
+  /** Last time the page was open. */
+  current?: string;
+}
+
+export interface TodoOptions {
+  fromFinding?: string;
+  due?: string;
 }
 
 export interface FactsData {
@@ -106,7 +122,32 @@ export class Store {
     return next;
   }
 
-  addTodo(project: string, text: string, fromFinding?: string): Promise<Todo> {
+  async readVisits(): Promise<Visits> {
+    const raw = await readJson(this.file(VISITS_FILE));
+    if (typeof raw !== "object" || raw === null) return {};
+    const { previous, current } = raw as Record<string, unknown>;
+    return {
+      ...(typeof previous === "string" ? { previous } : {}),
+      ...(typeof current === "string" ? { current } : {}),
+    };
+  }
+
+  /** Called when the page opens. A new visit moves the last one into "previous". */
+  async recordVisit(now = new Date()): Promise<Visits> {
+    const visits = await this.readVisits();
+    const lastSeen = visits.current ? new Date(visits.current).getTime() : Number.NaN;
+    const isNewVisit = Number.isNaN(lastSeen) || now.getTime() - lastSeen > SAME_VISIT_MS;
+    const previous = isNewVisit ? visits.current : visits.previous;
+    const next: Visits = { ...(previous ? { previous } : {}), current: now.toISOString() };
+    try {
+      await fs.writeFile(this.file(VISITS_FILE), `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    } catch (error) {
+      throw new StorageError(`${VISITS_FILE} cannot be written: ${(error as Error).message}`);
+    }
+    return next;
+  }
+
+  addTodo(project: string, text: string, options: TodoOptions = {}): Promise<Todo> {
     const cleaned = text.replace(/\s+/g, " ").trim();
     if (cleaned.length === 0) return Promise.reject(new ValidationError("A todo needs some text."));
     if (cleaned.length > MAX_TODO_LENGTH) {
@@ -122,7 +163,8 @@ export class Store {
         text: cleaned,
         done: false,
         createdAt: new Date().toISOString(),
-        ...(fromFinding ? { fromFinding } : {}),
+        ...(options.fromFinding ? { fromFinding: options.fromFinding } : {}),
+        ...(options.due ? { due: options.due } : {}),
       };
       data.todos.push(todo);
       return todo;
@@ -162,6 +204,9 @@ export class Store {
     const finding = findings.find((candidate) => candidate.id === findingId);
     if (!finding) throw new NotFoundError("That finding is no longer in the review.");
     if (finding.kind === "todo-done" && finding.todoId) return this.setTodoDone(finding.todoId, true);
-    return this.addTodo(finding.project, finding.suggestedTodo ?? finding.title, finding.id);
+    return this.addTodo(finding.project, finding.suggestedTodo ?? finding.title, {
+      fromFinding: finding.id,
+      ...(finding.dueDate ? { due: finding.dueDate } : {}),
+    });
   }
 }

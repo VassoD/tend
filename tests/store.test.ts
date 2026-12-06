@@ -83,6 +83,31 @@ describe("Store", () => {
     expect(Object.keys((await store.readFacts()).bySlug)).toEqual(["alpha"]);
   });
 
+  it("should start a new visit after half an hour and keep the same one before", async () => {
+    await store.recordVisit(new Date("2026-12-05T08:00:00Z"));
+    expect(await store.recordVisit(new Date("2026-12-05T08:20:00Z"))).toEqual({ current: "2026-12-05T08:20:00.000Z" });
+    expect(await store.recordVisit(new Date("2026-12-06T09:00:00Z"))).toEqual({
+      previous: "2026-12-05T08:20:00.000Z",
+      current: "2026-12-06T09:00:00.000Z",
+    });
+    expect(await store.readVisits()).toHaveProperty("previous", "2026-12-05T08:20:00.000Z");
+  });
+
+  it("should keep the due date of a todo and of a finding it adopts", async () => {
+    expect(await store.addTodo("alpha", "renew domain", { due: "2027-01-10" })).toHaveProperty("due", "2027-01-10");
+    await data.write("review.json", {
+      findings: [
+        finding({
+          id: "alpha/model",
+          project: "alpha",
+          suggestedTodo: "Move off the old model",
+          dueDate: "2027-02-01",
+        }),
+      ],
+    });
+    expect(await store.acceptFinding("alpha/model")).toMatchObject({ fromFinding: "alpha/model", due: "2027-02-01" });
+  });
+
   it("should say clearly when projects.json is missing", async () => {
     await expect(new Store(`${data.dir}/missing`).readProjects()).rejects.toBeInstanceOf(StorageError);
   });

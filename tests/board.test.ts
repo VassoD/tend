@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, buildInbox } from "@/server/board";
+import { buildAway, buildBoard, buildInbox, buildTimeline } from "@/server/board";
 import type { InboxItem, Todo } from "@/shared/types";
-import { finding, projectsFile } from "./helpers";
+import { finding, NOW, projectsFile } from "./helpers";
 
 function todo(id: string, project: string, createdAt: string, overrides: Partial<Todo> = {}): Todo {
   return { id, project, text: id, done: false, createdAt, ...overrides };
@@ -55,6 +55,105 @@ describe("buildInbox", () => {
     const review = { findings: [finding({ id: "alpha/td", project: "alpha", kind: "todo-done", todoId: "t-open" })] };
     const item = buildInbox(data, review).find((entry) => entry.type === "finding");
     expect(item?.type === "finding" && item.todoText).toBe("Fix CI");
+  });
+
+  it("should move a todo due within three days up to the top with high findings", () => {
+    const data = projectsFile({
+      todos: [
+        todo("t-later", "alpha", "2026-11-01", { due: "2027-02-01" }),
+        todo("t-soon", "alpha", "2026-12-05", { due: "2026-12-08" }),
+      ],
+    });
+    const review = { findings: [finding({ id: "alpha/high", project: "alpha", severity: "high" })] };
+    expect(keys(buildInbox(data, review, new Date(NOW)))).toEqual(["alpha/high", "t-soon", "t-later"]);
+  });
+});
+
+describe("buildAway", () => {
+  const facts = {
+    bySlug: {
+      alpha: {
+        recentCommits: [
+          { date: "2026-12-05T09:00:00Z", subject: "after" },
+          { date: "2026-12-01T09:00:00Z", subject: "before" },
+        ],
+      },
+    },
+  } as unknown as Parameters<typeof buildAway>[1];
+
+  it("should count only what happened since the previous visit", () => {
+    const data = projectsFile({
+      todos: [
+        todo("t-recent", "alpha", "2026-11-01", { done: true, doneAt: "2026-12-04T10:00:00Z" }),
+        todo("t-ancient", "alpha", "2026-11-01", { done: true, doneAt: "2026-11-20T10:00:00Z" }),
+      ],
+    });
+    const review = {
+      findings: [
+        finding({ id: "alpha/new", project: "alpha", firstSeenAt: "2026-12-05T08:00:00Z" }),
+        finding({ id: "alpha/known", project: "alpha", firstSeenAt: "2026-11-01T08:00:00Z" }),
+      ],
+    };
+    const away = buildAway(data, facts, review, { previous: "2026-12-03T00:00:00Z" }, new Date(NOW));
+    expect(away.since).toBe("2026-12-03T00:00:00Z");
+    expect(away.newFindings.map((item) => item.id)).toEqual(["alpha/new"]);
+    expect(away.doneTodos.map((item) => item.id)).toEqual(["t-recent"]);
+    expect(away.moved).toEqual([{ project: "alpha", commits: 1 }]);
+  });
+
+  it("should look back a week on a first visit", () => {
+    const away = buildAway(projectsFile(), facts, { findings: [] }, {}, new Date(NOW));
+    expect(away.since).toBeUndefined();
+    expect(away.moved).toEqual([{ project: "alpha", commits: 2 }]);
+  });
+});
+
+describe("buildTimeline", () => {
+  it("should mark past due dates as broken and future ones as deadlines", () => {
+    const data = projectsFile({
+      todos: [
+        todo("t-late", "alpha", "2026-11-01", { due: "2026-12-01" }),
+        todo("t-today", "alpha", "2026-11-01", { due: "2026-12-06" }),
+      ],
+    });
+    const review = {
+      findings: [
+        finding({ id: "alpha/retired", project: "alpha", dueDate: "2026-11-30" }),
+        finding({ id: "alpha/retires", project: "alpha", dueDate: "2027-03-01" }),
+      ],
+    };
+    const events = buildTimeline(data, { bySlug: {} }, review, {}, new Date(NOW));
+    const kinds = Object.fromEntries(events.map((event) => [event.itemKey, event.kind]));
+    expect(kinds).toEqual({
+      "alpha/retired": "broken",
+      "t-late": "broken",
+      "t-today": "deadline",
+      "alpha/retires": "deadline",
+    });
+    expect(events.map((event) => event.at)).toEqual(["2026-11-30", "2026-12-01", "2026-12-06", "2027-03-01"]);
+  });
+
+  it("should group commits into one mark per project per day", () => {
+    const facts = {
+      bySlug: {
+        alpha: {
+          recentCommits: [
+            { date: "2026-12-05T18:00:00Z", subject: "b" },
+            { date: "2026-12-05T09:00:00Z", subject: "a" },
+          ],
+        },
+      },
+    } as unknown as Parameters<typeof buildTimeline>[1];
+    const events = buildTimeline(projectsFile(), facts, { findings: [] }, {}, new Date(NOW));
+    expect(events).toEqual([
+      {
+        key: "commit:alpha:2026-12-05",
+        kind: "commit",
+        at: "2026-12-05T18:00:00Z",
+        project: "alpha",
+        label: "2 commits",
+      },
+    ]);
   });
 });
 

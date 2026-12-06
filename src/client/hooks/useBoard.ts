@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { api } from "@/client/lib/api";
 import type { Board } from "@/shared/types";
 
@@ -31,7 +32,7 @@ function useBoardMutation<TArgs>(run: (args: TArgs) => Promise<unknown>): UseMut
 }
 
 export interface BoardActions {
-  addTodo: UseMutationResult<unknown, Error, { project: string; text: string }>;
+  addTodo: UseMutationResult<unknown, Error, { project: string; text: string; due?: string }>;
   setTodoDone: UseMutationResult<unknown, Error, { id: string; done: boolean }>;
   deleteTodo: UseMutationResult<unknown, Error, string>;
   acceptFinding: UseMutationResult<unknown, Error, string>;
@@ -41,11 +42,27 @@ export interface BoardActions {
 
 export function useBoardActions(): BoardActions {
   return {
-    addTodo: useBoardMutation((args: { project: string; text: string }) => api.addTodo(args.project, args.text)),
+    addTodo: useBoardMutation((args: { project: string; text: string; due?: string }) =>
+      api.addTodo(args.project, args.text, args.due)
+    ),
     setTodoDone: useBoardMutation((args: { id: string; done: boolean }) => api.setTodoDone(args.id, args.done)),
     deleteTodo: useBoardMutation((id: string) => api.deleteTodo(id)),
     acceptFinding: useBoardMutation((id: string) => api.acceptFinding(id)),
     dismissFinding: useBoardMutation((id: string) => api.dismissFinding(id)),
     check: useBoardMutation((_: undefined) => api.check()),
   };
+}
+
+/** Records this visit once per page load, then refreshes the board so "while you were away" is right. */
+export function useRecordVisit(): void {
+  const client = useQueryClient();
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (recorded.current) return;
+    recorded.current = true;
+    api
+      .visit()
+      .then(() => client.invalidateQueries({ queryKey: BOARD_KEY }))
+      .catch(() => undefined);
+  }, [client]);
 }

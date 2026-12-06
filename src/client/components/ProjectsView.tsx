@@ -1,98 +1,98 @@
 import type { ReactElement } from "react";
-import { age } from "@/client/lib/format";
+import { ago, plural } from "@/client/lib/format";
 import type { ProjectRow } from "@/shared/types";
 
-interface ProjectsViewProps {
-  projects: ProjectRow[];
-  onOpen: (slug: string) => void;
-}
-
-function Ci({ project }: { project: ProjectRow }): ReactElement {
+function ciText(project: ProjectRow): { text: string; tone: string; url?: string } {
   const ci = project.facts?.github?.ci;
-  if (!ci?.conclusion) return <span className="faint">none</span>;
-  const ok = ci.conclusion === "success";
+  if (!ci?.conclusion) return { text: "no CI", tone: "quiet" };
+  return ci.conclusion === "success"
+    ? { text: "CI passing", tone: "well", ...(ci.url ? { url: ci.url } : {}) }
+    : { text: `CI ${ci.conclusion}`, tone: "broken", ...(ci.url ? { url: ci.url } : {}) };
+}
+
+function health(project: ProjectRow): string {
+  if (project.facts?.error || project.highFindings > 0) return "broken";
+  if (project.findings > 0) return "soon";
+  return "well";
+}
+
+function ProjectLine({ project }: { project: ProjectRow }): ReactElement {
+  const facts = project.facts;
+  const ci = ciText(project);
+  const majors = facts?.outdated.filter((pkg) => pkg.major).length ?? 0;
+  const advisories = facts?.vulnerabilities;
+  const serious = (advisories?.critical ?? 0) + (advisories?.high ?? 0);
+  const prs = facts?.github?.openPullRequests ?? 0;
+  const mine = facts?.github?.myPullRequests?.length ?? 0;
   return (
-    <a
-      href={ci.url}
-      target="_blank"
-      rel="noreferrer"
-      className={ok ? "ok" : "urgent"}
-      onClick={(event) => event.stopPropagation()}
-    >
-      {ok ? "passing" : ci.conclusion}
-    </a>
+    <li className={`project-line ${project.status}`}>
+      <span className={`health ${health(project)}`} aria-hidden="true" />
+      <div className="project-name">
+        <h2>{project.name}</h2>
+        <p className="project-when">
+          {facts?.error ?? (facts?.lastCommit ? `last commit ${ago(facts.lastCommit.date)}` : "not checked yet")}
+        </p>
+      </div>
+      <dl className="project-facts">
+        <div>
+          <dt>Build</dt>
+          <dd className={ci.tone}>
+            {ci.url ? (
+              <a href={ci.url} target="_blank" rel="noreferrer">
+                {ci.text}
+              </a>
+            ) : (
+              ci.text
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Pull requests</dt>
+          <dd className={prs ? "" : "quiet"}>{prs ? `${prs} open${mine ? `, ${mine} yours` : ""}` : "none"}</dd>
+        </div>
+        <div>
+          <dt>Packages</dt>
+          <dd className={majors ? "soon" : "quiet"}>{majors ? `${plural(majors, "major")} behind` : "up to date"}</dd>
+        </div>
+        <div>
+          <dt>Advisories</dt>
+          <dd className={advisories?.critical ? "broken" : serious ? "soon" : "quiet"}>
+            {serious ? `${advisories?.critical ?? 0} critical, ${advisories?.high ?? 0} high` : "none serious"}
+          </dd>
+        </div>
+        <div>
+          <dt>On your plate</dt>
+          <dd className={project.openTodos + project.findings ? "" : "quiet"}>
+            {project.openTodos + project.findings || "nothing"}
+          </dd>
+        </div>
+      </dl>
+    </li>
   );
 }
 
-function Advisories({ project }: { project: ProjectRow }): ReactElement {
-  const counts = project.facts?.vulnerabilities;
-  if (!counts || counts.critical + counts.high === 0) return <span className="faint">0</span>;
+export function ProjectsView({ projects }: { projects: ProjectRow[] }): ReactElement {
+  const active = projects.filter((project) => project.status === "active");
+  const paused = projects.filter((project) => project.status === "paused");
   return (
-    <span className={counts.critical > 0 ? "urgent" : ""}>
-      {counts.critical > 0 && `${counts.critical} crit `}
-      {counts.high > 0 && `${counts.high} high`}
-    </span>
-  );
-}
-
-export function ProjectsView({ projects, onOpen }: ProjectsViewProps): ReactElement {
-  const shown = projects.filter((project) => project.status !== "archived");
-  return (
-    <section aria-label="Projects">
-      <h1 className="view-title">Health of every project</h1>
-      <table className="health">
-        <thead>
-          <tr>
-            <th scope="col">Project</th>
-            <th scope="col">Last commit</th>
-            <th scope="col">CI</th>
-            <th scope="col">PRs</th>
-            <th scope="col">Majors behind</th>
-            <th scope="col">Advisories</th>
-            <th scope="col">Todos</th>
-            <th scope="col">Findings</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((project) => {
-            const facts = project.facts;
-            const majors = facts?.outdated.filter((pkg) => pkg.major).length ?? 0;
-            const prs = facts?.github?.openPullRequests ?? 0;
-            const mine = facts?.github?.myPullRequests?.length ?? 0;
-            return (
-              <tr
-                key={project.slug}
-                onClick={() => onOpen(project.slug)}
-                className={project.status === "paused" ? "paused" : ""}
-              >
-                <th scope="row">
-                  <button type="button" className="link" onClick={() => onOpen(project.slug)}>
-                    {project.name}
-                  </button>
-                  {project.status === "paused" && <span className="faint"> paused</span>}
-                  {facts?.error && <span className="urgent block">{facts.error}</span>}
-                </th>
-                <td title={facts?.lastCommit?.subject}>{facts?.lastCommit ? age(facts.lastCommit.date) : "?"}</td>
-                <td>
-                  <Ci project={project} />
-                </td>
-                <td>{prs > 0 ? `${prs}${mine > 0 ? ` (${mine} yours)` : ""}` : <span className="faint">0</span>}</td>
-                <td>{majors > 0 ? majors : <span className="faint">0</span>}</td>
-                <td>
-                  <Advisories project={project} />
-                </td>
-                <td>{project.openTodos || <span className="faint">0</span>}</td>
-                <td className={project.highFindings > 0 ? "urgent" : ""}>
-                  {project.findings || <span className="faint">0</span>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="footnote">
-        Facts come from the daily check. Projects and their folders live in <code>data/projects.json</code>.
-      </p>
+    <section className="projects" aria-label="Projects">
+      <h1 className="page-title">How each project is doing</h1>
+      <ol className="project-list">
+        {active.map((project) => (
+          <ProjectLine key={project.slug} project={project} />
+        ))}
+      </ol>
+      {paused.length > 0 && (
+        <>
+          <h2 className="column-title">Paused</h2>
+          <ol className="project-list">
+            {paused.map((project) => (
+              <ProjectLine key={project.slug} project={project} />
+            ))}
+          </ol>
+        </>
+      )}
+      <p className="footnote">The list of projects and their folders lives in data/projects.json.</p>
     </section>
   );
 }

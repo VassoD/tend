@@ -29,6 +29,13 @@ describe("API", () => {
     expect(body.data.projects).toHaveLength(3);
   });
 
+  it("should record a visit only from the page", async () => {
+    expect((await app.request(`${LOCAL}/api/visit`, { method: "POST" })).status).toBe(403);
+    const response = await app.request(`${LOCAL}/api/visit`, { method: "POST", headers: CHANGE_HEADERS });
+    expect(response.status).toBe(200);
+    expect(await data.read("visits.json")).toHaveProperty("current");
+  });
+
   it("should refuse a request whose Host is not this machine (DNS rebinding)", async () => {
     const response = await app.request("http://evil.example/api/board");
     expect(response.status).toBe(403);

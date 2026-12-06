@@ -65,13 +65,24 @@ export function createApp({ store, checker, log = () => undefined }: AppDeps): H
   });
 
   app.get("/api/board", async (context) => {
-    const [data, facts, review] = await Promise.all([store.readProjects(), store.readFacts(), store.readReview()]);
-    return context.json({ data: buildBoard(data, facts, review, checker.isRunning) });
+    const [data, facts, review, visits] = await Promise.all([
+      store.readProjects(),
+      store.readFacts(),
+      store.readReview(),
+      store.readVisits(),
+    ]);
+    return context.json({ data: buildBoard(data, facts, review, checker.isRunning, visits) });
+  });
+
+  // The page calls this once when it opens, so "since you last looked" means your last visit, not the last refresh.
+  app.post("/api/visit", async (context) => {
+    return context.json({ data: await store.recordVisit() });
   });
 
   app.post("/api/todos", async (context) => {
     const body = await parseBody(context.req.raw, addTodoBody);
-    return context.json({ data: await store.addTodo(body.project, body.text) }, 201);
+    const todo = await store.addTodo(body.project, body.text, body.due ? { due: body.due } : {});
+    return context.json({ data: todo }, 201);
   });
 
   app.patch("/api/todos/:id", async (context) => {

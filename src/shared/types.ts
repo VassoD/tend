@@ -11,6 +11,10 @@ export const projectSchema = z.object({
   note: z.string().optional(),
 });
 
+/** A calendar day, YYYY-MM-DD. */
+export const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
+const day = z.string().regex(dayPattern);
+
 export const todoSchema = z.object({
   id: z.string(),
   project: z.string(),
@@ -19,6 +23,8 @@ export const todoSchema = z.object({
   createdAt: z.string(),
   doneAt: z.string().optional(),
   fromFinding: z.string().optional(),
+  /** The day it must be done by, if it has one. */
+  due: day.optional().catch(undefined),
 });
 
 /** data/projects.json: yours. Only the server writes it, never the review. */
@@ -39,6 +45,8 @@ export const findingSchema = z.object({
   suggestedTodo: z.string().nullable().catch(null),
   todoId: z.string().nullable().catch(null),
   firstSeenAt: z.string().catch(""),
+  /** When it breaks or broke: a shutdown, an end of life. Missing when the review found no date. */
+  dueDate: day.nullable().catch(null),
 });
 
 /** data/review.json: written by scripts/review.py. */
@@ -55,6 +63,8 @@ const outdatedSchema = z.object({
   latest: z.string(),
   major: z.boolean(),
 });
+
+const commitSchema = z.object({ date: z.string(), subject: z.string() });
 
 export const factsSchema = z.object({
   checkedAt: z.string(),
@@ -77,6 +87,16 @@ export const factsSchema = z.object({
     .object({ critical: z.number(), high: z.number(), moderate: z.number(), low: z.number() })
     .optional(),
   notes: z.array(z.string()).catch([]),
+  /** Commits of the last weeks, newest first. Older facts files have plain strings here, which are skipped. */
+  recentCommits: z
+    .array(z.unknown())
+    .catch([])
+    .transform((entries) =>
+      entries.flatMap((entry) => {
+        const commit = commitSchema.safeParse(entry);
+        return commit.success ? [commit.data] : [];
+      })
+    ),
 });
 
 /** data/facts.json: written by scripts/review.py. */
@@ -98,6 +118,29 @@ export type InboxItem =
   | { type: "finding"; rank: number; project: string; finding: Finding; todoText?: string }
   | { type: "todo"; rank: number; project: string; todo: Todo };
 
+/** What happened while you were away, since your previous visit. */
+export interface Away {
+  since?: string;
+  newFindings: Finding[];
+  doneTodos: Todo[];
+  /** Projects that got commits, with how many. */
+  moved: { project: string; commits: number }[];
+}
+
+export type TimelineKind = "commit" | "finding" | "done" | "broken" | "deadline";
+
+/** A mark on the time band: the past since your last visit, today, and dated deadlines ahead. */
+export interface TimelineEvent {
+  key: string;
+  kind: TimelineKind;
+  /** ISO time for past events, YYYY-MM-DD for deadlines. */
+  at: string;
+  project: string;
+  label: string;
+  /** The inbox item it belongs to, so clicking it opens that item. */
+  itemKey?: string;
+}
+
 export interface ProjectRow extends Project {
   facts?: Facts;
   openTodos: number;
@@ -109,6 +152,8 @@ export interface Board {
   projects: ProjectRow[];
   inbox: InboxItem[];
   done: Todo[];
+  away: Away;
+  timeline: TimelineEvent[];
   checkedAt?: string;
   reviewedAt?: string;
   summary?: string;
@@ -119,6 +164,10 @@ export interface ApiError {
   error: { code: string; message: string };
 }
 
-export const addTodoBody = z.object({ project: z.string().regex(/^[a-z0-9-]{1,60}$/), text: z.string() });
+export const addTodoBody = z.object({
+  project: z.string().regex(/^[a-z0-9-]{1,60}$/),
+  text: z.string(),
+  due: day.optional(),
+});
 export const setDoneBody = z.object({ done: z.boolean() });
 export const findingBody = z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}\/[a-z0-9:._-]{1,120}$/) });

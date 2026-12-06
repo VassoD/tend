@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { age } from "@/client/lib/format";
+import { ago } from "@/client/lib/format";
 import type { Todo } from "@/shared/types";
 
 interface DoneViewProps {
@@ -10,25 +10,24 @@ interface DoneViewProps {
 
 export function DoneView({ done, names, onUndo }: DoneViewProps): ReactElement {
   return (
-    <section aria-label="Done">
-      <h1 className="view-title">Recently done</h1>
+    <section className="done-page" aria-label="Done">
+      <h1 className="page-title">What you finished</h1>
       {done.length === 0 ? (
-        <p className="empty">Nothing ticked yet.</p>
+        <p className="plate-empty">Nothing ticked off yet. It shows up here when you do.</p>
       ) : (
-        <ol className="rows">
+        <ol className="done-list">
           {done.map((todo) => (
-            <li key={todo.id} className="row done">
-              <div className="row-line">
-                <button
-                  type="button"
-                  className="mark todo checked"
-                  aria-label={`Undo: ${todo.text}`}
-                  onClick={() => onUndo(todo.id)}
-                />
-                <span className="project-tag">{names.get(todo.project) ?? todo.project}</span>
-                <span className="row-title">{todo.text}</span>
-                <span className="row-age">{age(todo.doneAt)}</span>
-              </div>
+            <li key={todo.id}>
+              <button
+                type="button"
+                className="mark todo done"
+                aria-label={`Undo: ${todo.text}`}
+                onClick={() => onUndo(todo.id)}
+              />
+              <span className="done-text">{todo.text}</span>
+              <span className="done-meta">
+                {names.get(todo.project) ?? todo.project}, {ago(todo.doneAt)}
+              </span>
             </li>
           ))}
         </ol>

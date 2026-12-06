@@ -1,32 +1,30 @@
-import { type FormEvent, type ReactElement, type RefObject, useEffect, useState } from "react";
+import { type FormEvent, type ReactElement, type RefObject, useState } from "react";
 import type { ProjectRow } from "@/shared/types";
 
 interface AddTodoProps {
   projects: ProjectRow[];
-  defaultProject: string | null;
   inputRef: RefObject<HTMLInputElement | null>;
-  onAdd: (project: string, text: string) => Promise<unknown>;
+  onAdd: (project: string, text: string, due?: string) => Promise<unknown>;
 }
 
-export function AddTodo({ projects, defaultProject, inputRef, onAdd }: AddTodoProps): ReactElement {
-  const choices = projects.filter((project) => project.status !== "archived");
-  const [project, setProject] = useState(defaultProject ?? choices[0]?.slug ?? "");
+export function AddTodo({ projects, inputRef, onAdd }: AddTodoProps): ReactElement {
+  const choices = projects.filter((project) => project.status === "active");
+  const [project, setProject] = useState(choices[0]?.slug ?? "");
   const [text, setText] = useState("");
+  const [due, setDue] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-
-  useEffect(() => {
-    if (defaultProject) setProject(defaultProject);
-  }, [defaultProject]);
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    if (text.trim().length === 0 || !project) return;
+    const target = project || choices[0]?.slug;
+    if (text.trim().length === 0 || !target) return;
     setIsSaving(true);
     try {
-      await onAdd(project, text);
+      await onAdd(target, text, due || undefined);
       setText("");
+      setDue("");
     } catch {
-      // The header banner shows the error; the text stays so nothing is lost.
+      // The banner at the top says what failed; the text stays so nothing is lost.
     } finally {
       setIsSaving(false);
     }
@@ -34,28 +32,39 @@ export function AddTodo({ projects, defaultProject, inputRef, onAdd }: AddTodoPr
 
   return (
     <form className="add" onSubmit={submit}>
-      <span className="add-plus" aria-hidden="true">
-        +
-      </span>
       <input
         ref={inputRef}
+        className="add-text"
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder="Something you must not forget"
+        placeholder="Write down what you must not forget"
         aria-label="New todo"
         maxLength={500}
       />
-      <select value={project} onChange={(event) => setProject(event.target.value)} aria-label="Project">
-        {choices.map((choice) => (
-          <option key={choice.slug} value={choice.slug}>
-            {choice.name}
-          </option>
-        ))}
-      </select>
-      <button type="submit" disabled={isSaving || text.trim().length === 0}>
-        Add
-      </button>
-      <kbd className="add-key">a</kbd>
+      <div className="add-row">
+        <label>
+          for
+          <select value={project} onChange={(event) => setProject(event.target.value)}>
+            {choices.map((choice) => (
+              <option key={choice.slug} value={choice.slug}>
+                {choice.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          by
+          <input
+            type="date"
+            value={due}
+            onChange={(event) => setDue(event.target.value)}
+            aria-label="Due date, optional"
+          />
+        </label>
+        <button type="submit" className="add-keep" disabled={isSaving || text.trim().length === 0}>
+          Keep it
+        </button>
+      </div>
     </form>
   );
 }

@@ -15,6 +15,7 @@ export function finding(overrides: Partial<Finding> & Pick<Finding, "id" | "proj
     suggestedTodo: null,
     todoId: null,
     firstSeenAt: NOW,
+    dueDate: null,
     ...overrides,
   };
 }

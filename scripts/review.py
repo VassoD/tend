@@ -37,7 +37,8 @@ MIN_GAP_BETWEEN_REVIEWS = timedelta(hours=20)
 COMMAND_TIMEOUT_SECONDS = 120
 AGENT_TIMEOUT_SECONDS = 1800
 AGENT_MODEL = "sonnet"
-RECENT_COMMITS_SHOWN = 20
+RECENT_COMMITS_SHOWN = 60
+RECENT_COMMITS_DAYS = 21
 OUTDATED_SHOWN_PER_DIR = 25
 MODEL_LOCATIONS_SHOWN = 3
 MAX_SCANNED_FILE_BYTES = 512 * 1024
@@ -234,7 +235,10 @@ def project_facts(project: dict, last_reviewed: "datetime | None") -> dict:
         date, _, subject = last.partition("\t")
         facts["lastCommit"] = {"date": date, "subject": subject}
     facts["commitsSinceReview"] = int(git(path, "rev-list", "--count", f"--since={since}", "HEAD") or 0)
-    facts["recentCommits"] = [line for line in git(path, "log", f"--since={since}", f"-{RECENT_COMMITS_SHOWN}", "--format=%cs %s").splitlines() if line]
+    facts["recentCommits"] = [
+        {"date": date, "subject": subject}
+        for date, _, subject in (line.partition("\t") for line in git(path, "log", f"--since={RECENT_COMMITS_DAYS} days ago", f"-{RECENT_COMMITS_SHOWN}", "--format=%cI%x09%s").splitlines() if line)
+    ]
     facts["uncommitted"] = len([line for line in git(path, "status", "--porcelain").splitlines() if line])
     tracked = [file for file in git(path, "ls-files").splitlines() if file]
     repo = project.get("repo") or github_repo(path)
@@ -266,6 +270,8 @@ For each project below, look for things that are broken or will break, and say w
 
 Rules:
 - Only report what you verified. Put the source (URL, file:line, commit) in "evidence".
+- When the issue has a date (a model shutdown, an end of life, a deadline), put it in "dueDate" as YYYY-MM-DD,
+  past or future. Only dates you read on the source; otherwise null.
 - Keep finding ids stable across runs: "<kind>:<short-subject>", lowercase, e.g. "model:gpt-4o-2024-05-13",
   "dependency:next-14", "todo-done:<todoId>". Reuse an id from "previousFindings" when it is the same issue.
 - Do not report ids listed in "dismissed".
@@ -275,7 +281,7 @@ Reply with exactly this shape:
 {{"summary": "one or two sentences for the whole run",
   "projects": {{"<slug>": [{{"id": "...", "severity": "high|medium|low", "kind": "model|dependency|security|ci|todo-done|docs|other",
     "title": "short", "detail": "what is wrong and what to do", "evidence": "source", "suggestedTodo": "todo text or null",
-    "todoId": "id of the todo, only for todo-done, else null"}}]}}}}
+    "todoId": "id of the todo, only for todo-done, else null", "dueDate": "YYYY-MM-DD or null"}}]}}}}
 Every project below must appear under "projects", with an empty list when there is nothing to report.
 
 Projects to review:
@@ -321,12 +327,15 @@ def clean_finding(slug: str, raw: object, todo_ids: set) -> "dict | None":
     if not finding_id or not text("title") or raw.get("severity") not in SEVERITIES or raw.get("kind") not in KINDS:
         return None
     todo_id = text("todoId")
+    due_date = text("dueDate")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due_date):
+        due_date = ""
     if raw["kind"] == "todo-done" and todo_id not in todo_ids:
         return None
     return {
         "id": f"{slug}/{finding_id}", "project": slug, "severity": raw["severity"], "kind": raw["kind"],
         "title": text("title"), "detail": text("detail"), "evidence": text("evidence"),
-        "suggestedTodo": text("suggestedTodo") or None, "todoId": todo_id or None,
+        "suggestedTodo": text("suggestedTodo") or None, "todoId": todo_id or None, "dueDate": due_date or None,
     }
 
 

@@ -46,7 +46,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   board: (): Promise<Board> => request("GET", "/api/board"),
-  addTodo: (project: string, text: string): Promise<Todo> => request("POST", "/api/todos", { project, text }),
+  addTodo: (project: string, text: string, due?: string): Promise<Todo> =>
+    request("POST", "/api/todos", { project, text, ...(due ? { due } : {}) }),
+  visit: (): Promise<{ previous?: string; current: string }> => request("POST", "/api/visit"),
   setTodoDone: (id: string, done: boolean): Promise<Todo> => request("PATCH", `/api/todos/${id}`, { done }),
   deleteTodo: (id: string): Promise<void> => request("DELETE", `/api/todos/${id}`),
   acceptFinding: (id: string): Promise<Todo> => request("POST", "/api/findings/accept", { id }),
