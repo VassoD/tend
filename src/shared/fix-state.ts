@@ -3,7 +3,7 @@ import type { FixRun } from "./types.js";
 type FixState = Pick<FixRun, "status" | "pullRequest">;
 
 /** Fixes Claude works on at the same time: each is its own Claude process, so this caps cost and load. */
-export const MAX_WORKING_FIXES = 3;
+export const MAX_WORKING_FIXES = 10;
 
 const WORKING: ReadonlySet<FixRun["status"]> = new Set(["preparing", "running", "reviewing"]);
 

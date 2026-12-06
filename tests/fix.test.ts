@@ -411,6 +411,24 @@ describe("Fixer", () => {
     expect(fixer.get(first.id).status).toBe("ready");
   });
 
+  it("should start many fixes in one project at the same moment without git tripping over itself", async () => {
+    const count = 8;
+    const fixer = new Fixer(data.dir, {
+      worktreeRoot: path.join(data.dir, "worktrees"),
+      claude: FAKE_CLAUDE,
+      maxWorking: count,
+    });
+    const items = Array.from(
+      { length: count },
+      (_, index): InboxItem => ({ ...item, todo: { ...item.todo, id: `t-9000000${index}`, text: `Fix part ${index}` } })
+    );
+    const started = await Promise.all(items.map((each) => fixer.start({ item: each, projectPath: repo })));
+    const done = await Promise.all(started.map((run) => waitFor(fixer, run.id, ["ready", "failed"])));
+
+    expect(done.map((run) => run.error ?? run.status)).toEqual(Array(count).fill("ready"));
+    expect(new Set(done.map((run) => run.branch)).size).toBe(count);
+  });
+
   it("should send a fix back to the same session and look at it again before it is ready", async () => {
     const fixer = new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees"), claude: FAKE_CLAUDE });
     const started = await fixer.start({ item, projectPath: repo });

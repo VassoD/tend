@@ -2,7 +2,7 @@
 
 ## Product and audience
 
-A local page that tells one developer, each morning, what to do first across all her projects and why, so nothing gets forgotten. She has many projects at once, forgets what is out of sight, and opens the page once a day with a lot on her mind. She hands some items to Claude and comes back to decide on its fixes. In the first five seconds she needs what waits for her, the first action and its reason, and whether anything is broken. The data is thin: a few findings, a dozen todos, two or three dates, at most three fixes at once.
+A local page that tells one developer, each morning, what to do first across all her projects and why, so nothing gets forgotten. She has many projects at once, forgets what is out of sight, and opens the page once a day with a lot on her mind. She hands some items to Claude and comes back to decide on its fixes. In the first five seconds she needs what waits for her, the first action and its reason, and whether anything is broken. The data is thin: a few findings, a dozen todos, two or three dates, at most ten fixes at once.
 
 ## Direction: One handover
 
@@ -81,7 +81,7 @@ The page never changes shape: the track and the gardener stay, the gardener wave
 - **After keeping:** the same panel says "Kept on its own branch" with one button, "Push and open a pull request". Then "Pull request #n is open" with what GitHub says about merging, "Merge it" (asks once: "Merge pull request #n into main?") and "Open it on GitHub", then "Pull request #n is merged" once tend sees the merge and marks the item done. The track's last stop follows: Kept, Pull request open, Merged. Done items closed this way show their note ("Merged: <title> (#n)") under the text.
 - **What Claude did:** its summary, a sentence each for the helpers and the checks, "What it learned on the way" folded, the files line with Open in editor and Show the changes here. "Step by step" folds at the end.
 - **The second look** is a separate Claude run on the staged diff, your send-back notes and the reported checks, never the fixer's reasoning, so it is not talked into agreeing. It may not claim the code builds or passes a check it could not run. It can read and look things up but not edit, and it also says when a simpler or cheaper way would do.
-- **Your fixes:** the Fixes tab lists "Waiting for you", "Claude is working on", then "Earlier" folded. Each row is the action, then where it stands, the project and when, in pencil, with the holder's mark. Rows are links to `#fix/<id>`. Up to three fixes run at once, one per item; "Fix it" on an item with an open fix becomes "See the fix".
+- **Your fixes:** the Fixes tab lists "Waiting for you", "Claude is working on", then "Earlier" folded. Each row is the action, then where it stands, the project and when, in pencil, with the holder's mark. Rows are links to `#fix/<id>`. Up to ten fixes run at once, one per item; "Fix it" on an item with an open fix becomes "See the fix".
 - **Claude weighs options before editing:** the fix prompt asks for two or three ways (another model, library or approach, and a cheaper or simpler one) and never the obvious swap without saying what else would do.
 
 ## Words
