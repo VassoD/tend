@@ -2,6 +2,7 @@ import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } 
 import type { InboxItem } from "@/shared/types";
 import { AddTodo } from "./components/AddTodo";
 import { AwayLine } from "./components/AwayLine";
+import { ClaudeAtWork } from "./components/ClaudeAtWork";
 import { DoneView } from "./components/DoneView";
 import { Everything } from "./components/Everything";
 import { FirstThing } from "./components/FirstThing";
@@ -9,7 +10,6 @@ import { FixView } from "./components/FixView";
 import { Garden } from "./components/Garden";
 import { KeysHelp } from "./components/KeysHelp";
 import { Masthead } from "./components/Masthead";
-import { ProjectGarden } from "./components/ProjectGarden";
 import { ProjectsView } from "./components/ProjectsView";
 import { Row } from "./components/Row";
 import { UndoTick } from "./components/UndoTick";
@@ -238,14 +238,14 @@ export function App(): ReactElement {
               onOpen={openItem}
             />
           </div>
-          <aside className="margin" aria-label="Write it down, dates ahead and your projects">
+          <aside className="margin" aria-label="Write it down, dates ahead and Claude at work">
             <AddTodo
               projects={projects}
               inputRef={addInput}
               onAdd={(project, text, due) => actions.addTodo.mutateAsync({ project, text, ...(due ? { due } : {}) })}
             />
             <WatchFor events={board.data.timeline} names={names} onPick={pick} />
-            <ProjectGarden projects={projects} items={board.data.inbox} />
+            <ClaudeAtWork nameOf={name} />
           </aside>
         </div>
       )}
