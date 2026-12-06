@@ -53,8 +53,19 @@ The same shape means the same thing everywhere (brief, projects):
 - **Amber diamond:** a date ahead.
 - **Sage dot:** done, or nothing on the plate.
 
+## The fix page
+
+Watching Claude work should feel like reading over a colleague's shoulder, not watching a log scroll.
+
+- **Track:** four stations, Reading, Changing, Checking, Ready for you. The current one breathes (no motion when reduced motion is set); a stopped run ends in berry "Stopped". The stage comes from the steps, so it is honest: no change yet means still reading.
+- **Live line:** the last thing Claude did, in serif italic, with a running clock.
+- **Steps:** one line each, in plain words ("Read days.js", "Ran npm test"); the raw command, when there is one, sits under it in small code. A refused tool shows a berry mark and "Not allowed". Claude's own words appear as quiet notes.
+- **Ready:** "What Claude says", then Keep it, Show the changes, Throw it away, and one line saying Keep it commits on the branch and pushes nothing. A diff up to 80 changed lines opens by itself.
+- The Fix tab only appears once there has been a fix, with a dot while Claude works.
+
 ## Words
 
+- Fixing: "Fix it", "Stop Claude", "Keep it", "Throw it away". Never "apply", "merge" or "accept".
 - A finding is "taken on" (it becomes a todo). A todo is "Done". A finding you disagree with is "Not a problem". "Not today" puts the first item off until tomorrow.
 - States never blame: "Broken since 30 Nov", "Due in 3 days", "Noted 12 days ago". A fresh todo shows no date at all.
 

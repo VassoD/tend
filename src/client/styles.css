@@ -597,6 +597,319 @@ button.mark.tick:hover:not(:disabled) {
   font-size: 13px;
 }
 
+/* Fix it: Claude working on one item, followed live */
+
+.view.working::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.fix-page {
+  max-width: 1000px;
+}
+
+.fix-action {
+  max-width: 24em;
+}
+
+/* The track is a real sequence: read, change, check, ready. One line, four stations. */
+.track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 32px 0 20px;
+  max-width: 720px;
+}
+
+.station {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  color: var(--pencil);
+}
+
+.station::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 16px;
+  right: 0;
+  border-top: 2px solid var(--rule);
+}
+
+.station:last-child::before {
+  display: none;
+}
+
+.station.passed::before {
+  border-top-color: var(--ink);
+}
+
+.station-mark {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--rule);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.station.passed .station-mark {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.station.current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.station.current .station-mark {
+  border-color: var(--ink);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.station.passed:last-child .station-mark {
+  border-color: var(--sage);
+  background: var(--sage);
+}
+
+.station.passed:last-child {
+  color: var(--sage);
+  font-weight: 600;
+}
+
+.track .station.failed .station-mark {
+  border-color: var(--berry);
+  background: var(--berry);
+  border-radius: 0;
+}
+
+.station.failed {
+  color: var(--berry);
+  font-weight: 600;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.fix-now {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  font: italic 1.15rem / 1.5 var(--serif);
+  overflow-wrap: anywhere;
+}
+
+.fix-clock {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font: 13px / 1 var(--sans);
+  color: var(--pencil);
+  font-variant-numeric: tabular-nums;
+}
+
+.fix-summary {
+  max-width: 66ch;
+}
+
+.fix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.fix-diff {
+  margin-bottom: 28px;
+}
+
+.diff {
+  margin: 0;
+  padding: 14px 0;
+  max-height: 520px;
+  overflow: auto;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font:
+    13px / 1.55 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+}
+
+.diff-line {
+  display: block;
+  padding: 0 14px;
+  white-space: pre;
+}
+
+.diff-line.added {
+  background: var(--sage-wash);
+}
+
+.diff-line.removed {
+  background: var(--berry-wash);
+}
+
+.diff-line.hunk,
+.diff-line.head,
+.diff-line.file {
+  color: var(--pencil);
+}
+
+.fix-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 0 48px;
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.steps {
+  display: grid;
+  gap: 2px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 3rem 16px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
+  padding: 4px 0;
+}
+
+.step-time {
+  color: var(--pencil);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+
+.step-mark {
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  justify-self: center;
+  border-radius: 50%;
+}
+
+.step-mark.running {
+  border: 1.5px solid var(--ink);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.step-mark.ok {
+  background: var(--sage);
+}
+
+.step-mark.failed {
+  background: var(--berry);
+  border-radius: 0;
+}
+
+.step-mark.refused {
+  border: 1.5px solid var(--pencil);
+}
+
+.step-text {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.step.refused .step-text {
+  color: var(--pencil);
+}
+
+.step.note {
+  grid-template-columns: 3rem minmax(0, 1fr);
+  padding: 8px 0;
+}
+
+.step-note {
+  grid-column: 2;
+  font: italic 1rem / 1.55 var(--serif);
+  color: var(--pencil);
+  white-space: pre-line;
+}
+
+.fix-side {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.fix-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.fix-file {
+  overflow-wrap: anywhere;
+}
+
+.added {
+  color: var(--sage);
+}
+
+.removed {
+  color: var(--berry);
+}
+
+.fix-facts {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.fix-facts dt {
+  color: var(--pencil);
+  font-size: 12px;
+}
+
+.fix-facts dd {
+  overflow-wrap: anywhere;
+}
+
+code {
+  font:
+    0.88em / 1 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+}
+
+.step-detail,
+.fix-explain code {
+  justify-self: start;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--pencil);
+  overflow-wrap: anywhere;
+}
+
+.fix-explain {
+  margin: -8px 0 20px;
+  font-size: 13px;
+}
+
 /* Projects */
 
 .strip-legend {
@@ -802,6 +1115,15 @@ button.mark.tick:hover:not(:disabled) {
     font-size: 1.9rem;
   }
 
+  .fix-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .track {
+    font-size: 13px;
+  }
+
   .project-line {
     grid-template-columns: 14px minmax(0, 1fr);
     grid-template-areas:
@@ -822,6 +1144,12 @@ button.mark.tick:hover:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .view.working::after,
+  .station.current .station-mark,
+  .step-mark.running {
+    animation: none;
   }
 
   .group-chevron {

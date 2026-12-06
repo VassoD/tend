@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { FixProvider } from "./hooks/FixContext";
 import "./styles.css";
 
 const MAX_RETRIES = 3;
@@ -16,12 +17,19 @@ const queryClient = new QueryClient({
   },
 });
 
+/** The view lives in the address, so showing the fix is going to #fix. */
+function showFix(): void {
+  window.location.hash = "fix";
+}
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <App />
+        <FixProvider onShow={showFix}>
+          <App />
+        </FixProvider>
       </QueryClientProvider>
     </StrictMode>
   );

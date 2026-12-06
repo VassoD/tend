@@ -1,7 +1,9 @@
+import path from "node:path";
 import type { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CLIENT_HEADER, createApp } from "@/server/app";
 import { Checker } from "@/server/checker";
+import { Fixer } from "@/server/fixer";
 import { Store } from "@/server/store";
 import { projectsFile, type TempData, tempData } from "./helpers";
 
@@ -15,7 +17,11 @@ describe("API", () => {
   beforeEach(async () => {
     data = await tempData();
     await data.write("projects.json", projectsFile());
-    app = createApp({ store: new Store(data.dir), checker: new Checker("/nonexistent/review.py") });
+    app = createApp({
+      store: new Store(data.dir),
+      checker: new Checker("/nonexistent/review.py"),
+      fixer: new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees") }),
+    });
   });
 
   afterEach(async () => {
@@ -34,6 +40,15 @@ describe("API", () => {
     const response = await app.request(`${LOCAL}/api/visit`, { method: "POST", headers: CHANGE_HEADERS });
     expect(response.status).toBe(200);
     expect(await data.read("visits.json")).toHaveProperty("current");
+  });
+
+  it("should start a fix only from the page and only for an item on the list", async () => {
+    const body = JSON.stringify({ itemKey: "t-00000000" });
+    expect((await app.request(`${LOCAL}/api/fixes`, { method: "POST", body })).status).toBe(403);
+    const missing = await app.request(`${LOCAL}/api/fixes`, { method: "POST", headers: CHANGE_HEADERS, body });
+    expect(missing.status).toBe(404);
+    const latest = (await (await app.request(`${LOCAL}/api/fixes/latest`)).json()) as { data: unknown };
+    expect(latest.data).toBeNull();
   });
 
   it("should refuse a request whose Host is not this machine (DNS rebinding)", async () => {

@@ -1,5 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
+import { useFix } from "@/client/hooks/FixContext";
 import type { BoardActions } from "@/client/hooks/useBoard";
+import { itemKey } from "@/client/lib/describe";
 import type { InboxItem } from "@/shared/types";
 
 interface ItemActionsProps {
@@ -12,7 +14,8 @@ interface ItemActionsProps {
 
 /**
  * One vocabulary for every item. A finding is "taken on" (it becomes your todo and keeps its
- * place), a todo is "done". Extra buttons, like "Not today", come in as children.
+ * place), a todo is "done", and either can be handed to Claude with "Fix it". Extra buttons,
+ * like "Not today", come in as children.
  */
 export function ItemActions({
   item,
@@ -22,6 +25,7 @@ export function ItemActions({
   children,
 }: ItemActionsProps): ReactElement {
   const main = isPrimary ? "primary" : undefined;
+  const fix = useFix().buttonFor(itemKey(item));
   return (
     <div className="item-actions">
       {item.type === "todo" ? (
@@ -37,6 +41,9 @@ export function ItemActions({
           {item.finding.kind === "todo-done" ? "Tick the todo" : "Take it on"} <kbd>x</kbd>
         </button>
       )}
+      <button type="button" className="fix-button" disabled={fix.disabled} title={fix.title} onClick={fix.onClick}>
+        {fix.label} <kbd>f</kbd>
+      </button>
       {children}
       {item.type === "finding" ? (
         <button type="button" onClick={() => actions.dismissFinding.mutate(item.finding.id)}>

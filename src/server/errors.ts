@@ -33,3 +33,10 @@ export class StorageError extends TendError {
     super("STORAGE", 500, message);
   }
 }
+
+/** The request clashes with what is going on, like starting a second fix while one runs. */
+export class ConflictError extends TendError {
+  constructor(message: string) {
+    super("CONFLICT", 409, message);
+  }
+}

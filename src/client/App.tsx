@@ -5,19 +5,21 @@ import { AwayLine } from "./components/AwayLine";
 import { DoneView } from "./components/DoneView";
 import { Everything } from "./components/Everything";
 import { FirstThing } from "./components/FirstThing";
+import { FixView } from "./components/FixView";
 import { Masthead } from "./components/Masthead";
 import { ProjectsView } from "./components/ProjectsView";
 import { Row } from "./components/Row";
 import { WatchFor } from "./components/WatchFor";
+import { useFix } from "./hooks/FixContext";
 import { useBoard, useBoardActions, useRecordVisit } from "./hooks/useBoard";
 import { useKeys } from "./hooks/useKeys";
 import { useNotToday } from "./hooks/useSnooze";
 import { itemKey } from "./lib/describe";
 import { sinceVisit } from "./lib/format";
 
-export type View = "brief" | "projects" | "done";
+export type View = "brief" | "projects" | "done" | "fix";
 
-const VIEWS: View[] = ["brief", "projects", "done"];
+const VIEWS: View[] = ["brief", "projects", "done", "fix"];
 
 function viewFromHash(): View {
   const hash = window.location.hash.slice(1);
@@ -52,6 +54,7 @@ export function App(): ReactElement {
   useRecordVisit();
   const board = useBoard();
   const actions = useBoardActions();
+  const fix = useFix();
   const { isPutOff, putOff } = useNotToday();
   const [view, setView] = useHashView();
   const [openKey, setOpenKey] = useState<string | undefined>(undefined);
@@ -140,6 +143,11 @@ export function App(): ReactElement {
     b: () => setView("brief"),
     p: () => setView("projects"),
     r: () => actions.check.mutate(undefined),
+    f: () => {
+      if (!target) return;
+      const button = fix.buttonFor(itemKey(target));
+      if (!button.disabled) button.onClick();
+    },
     Escape: () => {
       setConfirmingDelete(null);
       const focused = document.activeElement;
@@ -214,6 +222,7 @@ export function App(): ReactElement {
         </div>
       )}
       {board.data && view === "projects" && <ProjectsView projects={projects} items={inbox} />}
+      {view === "fix" && <FixView names={names} />}
       {board.data && view === "done" && (
         <DoneView
           done={board.data.done}
@@ -223,8 +232,8 @@ export function App(): ReactElement {
       )}
 
       <p className="keys">
-        <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>n</kbd> not today, <kbd>d</kbd> not a
-        problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
+        <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>f</kbd> let Claude fix it, <kbd>n</kbd> not
+        today, <kbd>d</kbd> not a problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
       </p>
     </div>
   );

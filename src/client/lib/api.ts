@@ -1,4 +1,4 @@
-import type { ApiError, Board, Todo } from "@/shared/types";
+import type { ApiError, Board, FixRun, Todo } from "@/shared/types";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -54,4 +54,10 @@ export const api = {
   acceptFinding: (id: string): Promise<Todo> => request("POST", "/api/findings/accept", { id }),
   dismissFinding: (id: string): Promise<void> => request("POST", "/api/findings/dismiss", { id }),
   check: (): Promise<{ started: boolean }> => request("POST", "/api/check"),
+  latestFix: (): Promise<FixRun | null> => request("GET", "/api/fixes/latest"),
+  startFix: (itemKey: string): Promise<FixRun> => request("POST", "/api/fixes", { itemKey }),
+  fixDiff: (id: string): Promise<{ diff: string }> => request("GET", `/api/fixes/${id}/diff`),
+  stopFix: (id: string): Promise<FixRun> => request("POST", `/api/fixes/${id}/stop`),
+  keepFix: (id: string): Promise<FixRun> => request("POST", `/api/fixes/${id}/keep`),
+  discardFix: (id: string): Promise<FixRun> => request("POST", `/api/fixes/${id}/discard`),
 };

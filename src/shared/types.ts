@@ -181,3 +181,60 @@ export const addTodoBody = z.object({
 });
 export const setDoneBody = z.object({ done: z.boolean() });
 export const findingBody = z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}\/[a-z0-9:._-]{1,120}$/) });
+
+/** What a step of a fix did, as the page shows it. */
+export type FixStepKind = "read" | "search" | "change" | "run" | "lookup" | "note";
+
+export interface FixStep {
+  id: string;
+  at: string;
+  kind: FixStepKind;
+  /** "Read src/routes/rag.ts", "Ran npm test". */
+  label: string;
+  /** For notes: Claude's own words. For commands: what it said it was doing. */
+  detail?: string;
+  status: "running" | "ok" | "failed" | "refused";
+}
+
+export const FIX_STATUSES = [
+  "preparing",
+  "running",
+  "ready",
+  "failed",
+  "stopped",
+  "interrupted",
+  "kept",
+  "discarded",
+] as const;
+export type FixStatus = (typeof FIX_STATUSES)[number];
+
+export interface FixFile {
+  path: string;
+  added: number;
+  removed: number;
+}
+
+/** One attempt by Claude to fix one item, in its own git worktree and branch. */
+export interface FixRun {
+  id: string;
+  itemKey: string;
+  project: string;
+  action: string;
+  branch: string;
+  status: FixStatus;
+  startedAt: string;
+  endedAt?: string;
+  model?: string;
+  steps: FixStep[];
+  files: FixFile[];
+  /** Claude's closing words: what it changed and how it checked. */
+  summary?: string;
+  commitMessage?: string;
+  costUsd?: number;
+  turns?: number;
+  error?: string;
+}
+
+export const startFixBody = z.object({
+  itemKey: z.string().regex(/^(t-[a-f0-9]{8}|[a-z0-9-]{1,60}\/[a-z0-9:._-]{1,120})$/),
+});

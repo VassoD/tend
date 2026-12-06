@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 import type { View } from "@/client/App";
+import { useFix } from "@/client/hooks/FixContext";
+import { isWorking } from "@/client/hooks/useFix";
 import { ago, longDate } from "@/client/lib/format";
 import type { Board } from "@/shared/types";
 
@@ -17,16 +19,18 @@ const VIEWS: { key: View; label: string; shortcut: string }[] = [
 ];
 
 export function Masthead({ board, view, onView, onCheck }: MastheadProps): ReactElement {
+  const { latest } = useFix();
+  const views = latest ? [...VIEWS, { key: "fix" as const, label: "Fix", shortcut: "" }] : VIEWS;
   return (
     <header className="masthead">
       <p className="wordmark">tend</p>
       <p className="date">{longDate()}</p>
       <nav className="views" aria-label="Views">
-        {VIEWS.map((tab) => (
+        {views.map((tab) => (
           <button
             key={tab.key}
             type="button"
-            className={tab.key === view ? "view on" : "view"}
+            className={`view${tab.key === view ? " on" : ""}${tab.key === "fix" && isWorking(latest) ? " working" : ""}`}
             aria-current={tab.key === view ? "page" : undefined}
             onClick={() => onView(tab.key)}
           >

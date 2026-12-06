@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
-import { type ApiError, addTodoBody, findingBody, setDoneBody } from "../shared/types.js";
-import { buildBoard } from "./board.js";
+import { itemKey } from "../shared/item.js";
+import { type ApiError, addTodoBody, findingBody, setDoneBody, startFixBody } from "../shared/types.js";
+import { buildBoard, buildInbox } from "./board.js";
 import type { Checker } from "./checker.js";
-import { ForbiddenError, TendError, ValidationError } from "./errors.js";
+import { ForbiddenError, NotFoundError, TendError, ValidationError } from "./errors.js";
+import type { Fixer } from "./fixer.js";
 import type { Store } from "./store.js";
 
 /** Header the page sends on every change. A form on another site cannot set it without a CORS preflight we never answer. */
@@ -14,6 +16,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export interface AppDeps {
   store: Store;
   checker: Checker;
+  fixer: Fixer;
   log?: (entry: Record<string, unknown>) => void;
 }
 
@@ -37,7 +40,7 @@ async function parseBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> 
   return parsed.data;
 }
 
-export function createApp({ store, checker, log = () => undefined }: AppDeps): Hono {
+export function createApp({ store, checker, fixer, log = () => undefined }: AppDeps): Hono {
   const app = new Hono();
 
   app.onError((error, context) => {
@@ -110,6 +113,31 @@ export function createApp({ store, checker, log = () => undefined }: AppDeps): H
     const started = checker.start((ok) => log({ level: ok ? "info" : "error", message: "fact check finished", ok }));
     return context.json({ data: { started } }, started ? 202 : 409);
   });
+
+  // Fixes: Claude works on one item in its own worktree; the page follows it and you keep or discard it.
+  app.post("/api/fixes", async (context) => {
+    const body = await parseBody(context.req.raw, startFixBody);
+    const [data, review] = await Promise.all([store.readProjects(), store.readReview()]);
+    const item = buildInbox(data, review).find((entry) => itemKey(entry) === body.itemKey);
+    if (!item) throw new NotFoundError("That item is not on your list any more.");
+    const project = data.projects.find((entry) => entry.slug === item.project);
+    if (!project) throw new NotFoundError("That item's project is not in projects.json.");
+    return context.json({ data: await fixer.start({ item, projectPath: project.path }) }, 202);
+  });
+
+  app.get("/api/fixes/latest", (context) => context.json({ data: fixer.latest() ?? null }));
+
+  app.get("/api/fixes/:id/diff", async (context) =>
+    context.json({ data: { diff: await fixer.diff(context.req.param("id")) } })
+  );
+
+  app.post("/api/fixes/:id/stop", async (context) => context.json({ data: await fixer.stop(context.req.param("id")) }));
+
+  app.post("/api/fixes/:id/keep", async (context) => context.json({ data: await fixer.keep(context.req.param("id")) }));
+
+  app.post("/api/fixes/:id/discard", async (context) =>
+    context.json({ data: await fixer.discard(context.req.param("id")) })
+  );
 
   return app;
 }

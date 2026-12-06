@@ -21,6 +21,7 @@ npm run check      # typecheck, lint, tests
 | `data/projects.json` | the server (the page) | projects, your todos, dismissed findings |
 | `data/facts.json` | `scripts/review.py` | git, CI, PRs, npm outdated/audit, AI model IDs per project |
 | `data/review.json` | `scripts/review.py` | the agent's findings |
+| `data/fixes/<id>.json` | the server | each Fix it run: steps, files changed, summary, branch |
 
 Projects are listed in `data/projects.json` (`slug`, `name`, `path`, `status`: active, paused or archived).
 
@@ -30,9 +31,24 @@ Projects are listed in `data/projects.json` (`slug`, `name`, `path`, `status`: a
 
 Schedule it with launchd (daily at 9:15) so it runs without you.
 
+## Fix it
+
+"Fix it" (or `f`) hands one item to Claude Code and shows its progress on the Fix page: reading, changing, checking, ready.
+
+- Claude works in its own git worktree, on a new `fix/...` branch from the default branch. Your checkout is never touched.
+- It runs `claude -p --output-format stream-json` with a fixed list of tools: it can read, edit, and run the project's tests, lint and typecheck. It cannot install packages, commit, push, delete files or reach the network with curl. Anything else is refused and shown as "Not allowed".
+- When it is done you read the summary and the diff. "Keep it" commits on the branch and removes the worktree, nothing is pushed. "Throw it away" removes both.
+- One fix at a time, stopped after 20 minutes. Your Claude Code settings and hooks apply.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TEND_FIX_MODEL` | `opus` | the model Claude Code uses for fixes |
+| `TEND_CLAUDE` | `claude` | the Claude Code command |
+| `TEND_WORKTREES` | `~/.local/share/tend/worktrees` | where the worktrees live |
+
 ## Keys
 
-`j`/`k` move, `x` done or accept, `d` dismiss, `⌫⌫` delete, `a` add, `r` check now, `i`/`p` inbox or projects, `esc` all projects.
+`j`/`k` move, `x` done or take on, `f` let Claude fix it, `n` not today, `d` not a problem, `⌫⌫` delete, `a` write something down, `r` check now, `b`/`p` brief or projects, `esc` close the open item.
 
 ## Security
 

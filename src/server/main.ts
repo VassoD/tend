@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.js";
 import { Checker } from "./checker.js";
+import { Fixer } from "./fixer.js";
 import { Store } from "./store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -17,7 +18,9 @@ function log(entry: Record<string, unknown>): void {
 const port = Number(process.env.TEND_PORT ?? DEFAULT_PORT);
 const store = new Store(process.env.TEND_DATA_DIR ?? path.join(ROOT, "data"));
 const checker = new Checker(path.join(ROOT, "scripts", "review.py"));
-const app = createApp({ store, checker, log });
+const fixer = new Fixer(store.dataDir, { log });
+await fixer.load();
+const app = createApp({ store, checker, fixer, log });
 
 const clientDir = path.relative(process.cwd(), path.join(ROOT, "dist", "client"));
 app.use("/*", serveStatic({ root: clientDir }));
