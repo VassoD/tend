@@ -9,6 +9,7 @@ import { FixView } from "./components/FixView";
 import { Garden } from "./components/Garden";
 import { KeysHelp } from "./components/KeysHelp";
 import { Masthead } from "./components/Masthead";
+import { ProjectGarden } from "./components/ProjectGarden";
 import { ProjectsView } from "./components/ProjectsView";
 import { Row } from "./components/Row";
 import { UndoTick } from "./components/UndoTick";
@@ -237,13 +238,14 @@ export function App(): ReactElement {
               onOpen={openItem}
             />
           </div>
-          <aside className="margin" aria-label="Write it down and dates ahead">
+          <aside className="margin" aria-label="Write it down, dates ahead and your projects">
             <AddTodo
               projects={projects}
               inputRef={addInput}
               onAdd={(project, text, due) => actions.addTodo.mutateAsync({ project, text, ...(due ? { due } : {}) })}
             />
             <WatchFor events={board.data.timeline} names={names} onPick={pick} />
+            <ProjectGarden projects={projects} items={board.data.inbox} />
           </aside>
         </div>
       )}

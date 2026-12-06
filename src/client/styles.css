@@ -861,7 +861,8 @@ button.mark.tick:focus-visible::after {
 }
 
 .gardener .g-stem,
-.garden-sprout .g-stem {
+.garden-sprout .g-stem,
+.plant-stem .g-stem {
   fill: none;
   stroke: var(--sage);
   stroke-width: 1.8;
@@ -869,12 +870,14 @@ button.mark.tick:focus-visible::after {
 }
 
 .gardener .g-leaf,
-.garden-sprout .g-leaf {
+.garden-sprout .g-leaf,
+.plant-stem .g-leaf {
   fill: var(--sage);
 }
 
 .gardener .g-bloom,
-.garden-sprout .g-bloom {
+.garden-sprout .g-bloom,
+.plant-stem .g-bloom {
   fill: var(--sheet);
   stroke: var(--sage);
   stroke-width: 2.4;
@@ -996,6 +999,70 @@ button.mark.tick:focus-visible::after {
 
 .garden:not(:hover, :focus-visible) .garden-caption {
   visibility: hidden;
+}
+
+/* Your garden: each project as a plant on one soil line, three to a row, worst first. */
+.plant-bed {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  row-gap: 18px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plant {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Tall enough for the tallest plant, so every row shares one soil line. */
+.plant-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  justify-self: stretch;
+  height: 84px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.plant-stem {
+  display: block;
+  overflow: visible;
+}
+
+.plant-stem .g-petal {
+  fill: var(--sage);
+}
+
+.plant-stem .g-heart {
+  fill: var(--sheet);
+}
+
+.plant-name {
+  max-width: 100%;
+  padding: 0 4px;
+  color: var(--pencil);
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.plant:hover .plant-name,
+.plant:focus-visible .plant-name {
+  color: var(--ink);
+}
+
+.plant-legend {
+  margin-top: 12px;
+  color: var(--pencil);
+  font-size: 12px;
 }
 
 /* The track is a real sequence: read, change, check, a second look, ready. One line, five stations. */

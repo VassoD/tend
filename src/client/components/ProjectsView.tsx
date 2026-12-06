@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { itemMark } from "@/client/lib/describe";
 import { ago, plural } from "@/client/lib/format";
+import { activeWorstFirst, projectHealth } from "@/client/lib/project-health";
 import type { InboxItem, ProjectRow } from "@/shared/types";
 
 /** The review collects three weeks of commits, so the strip shows the same span. */
@@ -49,19 +49,6 @@ function ciText(project: ProjectRow): { text: string; tone: string; url?: string
     : { text: `CI ${ci.conclusion}`, tone: "broken", ...(ci.url ? { url: ci.url } : {}) };
 }
 
-/** The worst thing tend noticed in the project, with the brief's marks; only your own todos left is "yours". */
-type Health = "broken" | "serious" | "minor" | "yours" | "done";
-
-function health(project: ProjectRow, items: InboxItem[]): Health {
-  if (project.facts?.error) return "broken";
-  const mine = items.filter((item) => item.project === project.slug);
-  const marks = new Set(mine.map(itemMark));
-  for (const mark of ["broken", "serious", "minor"] as const) if (marks.has(mark)) return mark;
-  return mine.length > 0 ? "yours" : "done";
-}
-
-const HEALTH_ORDER: Health[] = ["broken", "serious", "minor", "yours", "done"];
-
 function advisoryText(critical: number, high: number): string {
   const parts = [critical ? `${critical} critical` : "", high ? `${high} high` : ""].filter(Boolean);
   return parts.length > 0 ? parts.join(", ") : "none serious";
@@ -77,7 +64,7 @@ function ProjectLine({ project, items }: { project: ProjectRow; items: InboxItem
   const mine = facts?.github?.myPullRequests?.length ?? 0;
   return (
     <li className={`project-line ${project.status}`}>
-      <span className={`mark ${health(project, items)}`} aria-hidden="true" />
+      <span className={`mark ${projectHealth(project, items)}`} aria-hidden="true" />
       <div className="project-name">
         <h2>{project.name}</h2>
         <p className="project-when">
@@ -124,9 +111,7 @@ function ProjectLine({ project, items }: { project: ProjectRow; items: InboxItem
 }
 
 export function ProjectsView({ projects, items }: { projects: ProjectRow[]; items: InboxItem[] }): ReactElement {
-  const worstFirst = (first: ProjectRow, second: ProjectRow): number =>
-    HEALTH_ORDER.indexOf(health(first, items)) - HEALTH_ORDER.indexOf(health(second, items));
-  const active = projects.filter((project) => project.status === "active").sort(worstFirst);
+  const active = activeWorstFirst(projects, items);
   const paused = projects.filter((project) => project.status === "paused");
   return (
     <section className="projects" aria-label="Projects">
