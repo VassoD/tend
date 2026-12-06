@@ -4,6 +4,8 @@ A local dashboard for your projects: the todos you would otherwise forget, and a
 
 Runs only on your machine, on http://localhost:4747. Your data stays in `data/` and is never committed.
 
+![tend on sample projects: the Brief, a fix Claude finished and waiting for your call, its plan and steps, and how each project is doing](docs/tend.gif)
+
 ## Run
 
 ```sh
