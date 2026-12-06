@@ -57,6 +57,38 @@ describe("buildInbox", () => {
     expect(item?.type === "finding" && item.todoText).toBe("Fix CI");
   });
 
+  it("should put what already broke first, and keep a broken test below serious findings", () => {
+    const review = {
+      findings: [
+        finding({ id: "alpha/vulns", project: "alpha", severity: "high" }),
+        finding({ id: "alpha/test-model", project: "alpha", severity: "low", dueDate: "2026-10-23" }),
+        finding({ id: "alpha/model", project: "alpha", severity: "high", dueDate: "2026-11-30" }),
+        finding({ id: "alpha/maybe", project: "alpha", severity: "medium", dueDate: "2026-10-16" }),
+      ],
+    };
+    const inbox = buildInbox(projectsFile(), review, new Date(NOW));
+    expect(keys(inbox)).toEqual(["alpha/model", "alpha/maybe", "alpha/vulns", "alpha/test-model"]);
+    expect(inbox[0]).toMatchObject({ broken: true, due: "2026-11-30" });
+  });
+
+  it("should keep the urgency and date of the finding a todo was made from", () => {
+    const data = projectsFile({
+      todos: [
+        todo("t-plain", "alpha", "2026-11-01"),
+        todo("t-model", "alpha", "2026-12-05", { fromFinding: "alpha/model" }),
+      ],
+    });
+    const review = {
+      findings: [
+        finding({ id: "alpha/vulns", project: "alpha", severity: "high" }),
+        finding({ id: "alpha/model", project: "alpha", severity: "high", dueDate: "2026-11-30" }),
+      ],
+    };
+    const inbox = buildInbox(data, review, new Date(NOW));
+    expect(keys(inbox)).toEqual(["t-model", "alpha/vulns", "t-plain"]);
+    expect(inbox[0]).toMatchObject({ broken: true, due: "2026-11-30", source: { id: "alpha/model" } });
+  });
+
   it("should move a todo due within three days up to the top with high findings", () => {
     const data = projectsFile({
       todos: [

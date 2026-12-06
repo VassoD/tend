@@ -12,12 +12,14 @@ import type {
 import type { FactsData, ReviewData, Visits } from "./store.js";
 
 /**
- * Inbox order: what is broken or due within days comes first, then your own todos
- * (the oldest, most forgotten ones first), then the review's smaller points.
+ * Inbox order: what is already broken first, then serious findings and todos due within days,
+ * then your own todos (the oldest, most forgotten ones first), then the review's smaller points.
+ * A todo made from a finding keeps that finding's rank.
  */
-const FINDING_RANK: Record<Severity, number> = { high: 0, medium: 2, low: 3 };
-const URGENT_RANK = 0;
-const TODO_RANK = 1;
+const BROKEN_RANK = 0;
+const FINDING_RANK: Record<Severity, number> = { high: 1, medium: 3, low: 4 };
+const URGENT_RANK = 1;
+const TODO_RANK = 2;
 const DONE_SHOWN = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A todo due within this many days is as urgent as a broken model. */
@@ -57,29 +59,67 @@ function openTodos(data: ProjectsFile): Todo[] {
   return data.todos.filter((todo) => !todo.done && tracked.has(todo.project));
 }
 
+const SEVERITY_ORDER: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
+
+/** How serious an item is: its finding's severity, or its source's. Your own todos count as medium. */
+function severityOf(item: InboxItem): number {
+  const finding = item.type === "finding" ? item.finding : item.source;
+  return SEVERITY_ORDER[finding?.severity ?? "medium"];
+}
+
+/** A broken low-severity finding (a test, a script) still matters, but not more than a serious one. */
+function brokenRank(finding: Finding): number {
+  return finding.severity === "low" ? FINDING_RANK.medium : BROKEN_RANK;
+}
+
+function isBroken(due: string | null | undefined, day: string): boolean {
+  return due !== null && due !== undefined && due <= day;
+}
+
 export function buildInbox(data: ProjectsFile, review: ReviewData, now = new Date()): InboxItem[] {
+  const day = today(now);
+  const dueSoon = addDays(day, DUE_SOON_DAYS);
   const todoText = new Map(data.todos.map((todo) => [todo.id, todo.text]));
-  const dueSoon = addDays(today(now), DUE_SOON_DAYS);
+  const findingsById = new Map(review.findings.map((finding) => [finding.id, finding]));
+
   const findings: InboxItem[] = openFindings(data, review).map((finding) => {
     const text = finding.todoId ? todoText.get(finding.todoId) : undefined;
+    const broken = isBroken(finding.dueDate, day);
     return {
       type: "finding",
-      rank: FINDING_RANK[finding.severity],
+      rank: broken ? brokenRank(finding) : FINDING_RANK[finding.severity],
       project: finding.project,
+      broken,
+      ...(finding.dueDate ? { due: finding.dueDate } : {}),
       finding,
       ...(text ? { todoText: text } : {}),
     };
   });
-  const todos: InboxItem[] = openTodos(data).map((todo) => ({
-    type: "todo",
-    rank: todo.due && todo.due <= dueSoon ? URGENT_RANK : TODO_RANK,
-    project: todo.project,
-    todo,
-  }));
+
+  const todos: InboxItem[] = openTodos(data).map((todo) => {
+    const source = todo.fromFinding ? findingsById.get(todo.fromFinding) : undefined;
+    const due = todo.due ?? source?.dueDate ?? undefined;
+    const broken = source !== undefined && isBroken(source.dueDate, day);
+    let rank = TODO_RANK;
+    if (broken && source) rank = brokenRank(source);
+    else if (source?.severity === "high" || (due && due <= dueSoon)) rank = URGENT_RANK;
+    return {
+      type: "todo",
+      rank,
+      project: todo.project,
+      broken,
+      ...(due ? { due } : {}),
+      todo,
+      ...(source ? { source } : {}),
+    };
+  });
 
   const time = (item: InboxItem): string => (item.type === "todo" ? item.todo.createdAt : item.finding.firstSeenAt);
   return [...findings, ...todos].sort((first, second) => {
     if (first.rank !== second.rank) return first.rank - second.rank;
+    if (severityOf(first) !== severityOf(second)) return severityOf(first) - severityOf(second);
+    // The earliest date first: what broke longest ago, or is due soonest.
+    if (first.due !== second.due) return (first.due ?? "9999").localeCompare(second.due ?? "9999");
     if (first.type !== second.type) return first.type === "finding" ? -1 : 1;
     // Todos: oldest first, they are the ones you forget. Findings: newest first.
     return first.type === "todo" ? time(first).localeCompare(time(second)) : time(second).localeCompare(time(first));
@@ -168,12 +208,14 @@ export function buildTimeline(
     }
   }
 
+  const findingsById = new Map(review.findings.map((finding) => [finding.id, finding]));
   for (const todo of openTodos(data)) {
-    if (!todo.due) continue;
+    const due = todo.due ?? (todo.fromFinding ? findingsById.get(todo.fromFinding)?.dueDate : undefined);
+    if (!due) continue;
     events.push({
       key: `due:${todo.id}`,
-      kind: todo.due < day ? "broken" : "deadline",
-      at: todo.due,
+      kind: due < day ? "broken" : "deadline",
+      at: due,
       project: todo.project,
       label: todo.text,
       itemKey: todo.id,

@@ -114,9 +114,19 @@ export type Finding = z.infer<typeof findingSchema>;
 export type Facts = z.infer<typeof factsSchema>;
 
 /** One line of the inbox: something that needs you, from your todos or from the review. */
+interface InboxBase {
+  rank: number;
+  project: string;
+  /** Something outside your control already stopped working, like a retired model. */
+  broken: boolean;
+  /** The date that matters: a todo's own date, or the date of what it came from. */
+  due?: string;
+}
+
 export type InboxItem =
-  | { type: "finding"; rank: number; project: string; finding: Finding; todoText?: string }
-  | { type: "todo"; rank: number; project: string; todo: Todo };
+  | (InboxBase & { type: "finding"; finding: Finding; todoText?: string })
+  /** `source` is the finding a todo was made from, so the todo keeps its urgency and its reasons. */
+  | (InboxBase & { type: "todo"; todo: Todo; source?: Finding });
 
 /** What happened while you were away, since your previous visit. */
 export interface Away {
