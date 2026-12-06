@@ -33,10 +33,11 @@ Schedule it with launchd (daily at 9:15) so it runs without you.
 
 ## Fix it
 
-"Fix it" (or `f`) hands one item to Claude Code and shows its progress on the Fix page: reading, changing, checking, ready.
+"Fix it" (or `f` twice) hands one item to Claude Code and shows its progress on the Fix page: reading, changing, checking, ready.
 
 - Claude works in its own git worktree, on a new `fix/...` branch from the default branch. Your checkout is never touched.
-- It runs `claude -p --output-format stream-json` with a fixed list of tools: it can read, edit, and run the project's tests, lint and typecheck. It cannot install packages, commit, push, delete files or reach the network with curl. Anything else is refused and shown as "Not allowed".
+- It runs `claude -p --output-format stream-json` with only Read, Edit, Write, Glob, Grep, Bash, WebSearch, Skill and Task, and no MCP servers (`--tools`, `--strict-mcp-config`). Bash is limited to the project's tests, lint, typecheck and read-only git. It cannot install packages, commit, push, delete files or use curl. Anything else is refused and shown as "Not allowed".
+- Claude writes its plan first, and the page ticks it off as it goes, with tend's gardener walking from Reading to Ready.
 - When it is done you read the summary and the diff. "Keep it" commits on the branch and removes the worktree, nothing is pushed. "Throw it away" removes both.
 - One fix at a time, stopped after 20 minutes. Your Claude Code settings and hooks apply.
 
@@ -48,7 +49,7 @@ Schedule it with launchd (daily at 9:15) so it runs without you.
 
 ## Keys
 
-`j`/`k` move, `x` done or take on, `f` let Claude fix it, `n` not today, `d` not a problem, `⌫⌫` delete, `a` write something down, `r` check now, `b`/`p` brief or projects, `esc` close the open item.
+`j`/`k` move, `x` done or take on, `f` `f` let Claude fix it, `n` not today, `d` not a problem, `⌫⌫` delete, `a` write something down, `r` check now, `b`/`p` brief or projects, `esc` close the open item.
 
 ## Security
 

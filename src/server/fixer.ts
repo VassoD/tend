@@ -18,6 +18,24 @@ const NODE_MODULES_DEPTH = 4;
 const SKIPPED_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".venv"]);
 const RUNS_DIR = "fixes";
 
+/**
+ * The only tools a fix can see. No MCP servers (mail, chat, trackers), no scheduling, notifications
+ * or remote triggers: a fix reads, edits, looks things up and runs the project's checks.
+ */
+const AVAILABLE_TOOLS = [
+  "Read",
+  "Edit",
+  "MultiEdit",
+  "Write",
+  "Glob",
+  "Grep",
+  "Bash",
+  "WebSearch",
+  "WebFetch",
+  "Skill",
+  "Task",
+];
+
 /** Reading, changing and running the project's own checks. Nothing that commits, pushes, installs or deletes. */
 const ALLOWED_TOOLS = [
   "Read",
@@ -28,7 +46,8 @@ const ALLOWED_TOOLS = [
   "Grep",
   "WebSearch",
   "WebFetch",
-  "TodoWrite",
+  "Skill",
+  "Task",
   "Bash(npm test:*)",
   "Bash(npm run test:*)",
   "Bash(npm run lint:*)",
@@ -72,6 +91,10 @@ function prompt(item: InboxItem, worktree: string, branch: string): string {
     `What to do: ${itemAction(item)}`,
     ...(why ? [`Why it matters: ${why}`] : []),
     ...(evidence ? [`Where: ${evidence}`] : []),
+    "",
+    "Before you start, write your plan as 3 to 6 lines, each starting with PLAN: and one short step in plain words,",
+    'like "PLAN: Find where the old model is used". Each time you move to a step, write a line NOW: <its number>.',
+    "If the plan changes, write the new PLAN lines.",
     "",
     "How to work:",
     "- Read the project's CLAUDE.md, AGENTS.md or README first and follow its rules.",
@@ -262,6 +285,9 @@ export class Fixer {
         "--verbose",
         "--permission-mode",
         "acceptEdits",
+        "--strict-mcp-config",
+        "--tools",
+        AVAILABLE_TOOLS.join(","),
         "--allowedTools",
         ALLOWED_TOOLS.join(","),
         "--disallowedTools",

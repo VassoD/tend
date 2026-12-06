@@ -1,4 +1,4 @@
-import type { FixRun, FixStep, FixStepKind } from "../shared/types.js";
+import type { FixPlanItem, FixRun, FixStep, FixStepKind } from "../shared/types.js";
 
 const COMMAND_SHOWN = 90;
 const SUMMARY_FALLBACK_CHARS = 600;
@@ -7,8 +7,10 @@ const COMMIT_MAX_CHARS = 72;
 const CONVENTIONAL = /^(fix|feat|chore|docs|refactor|test|perf|build|ci)(\([a-z0-9-]+\))?: \S/;
 const REFUSED = /requires approval|permission|not allowed|denied/i;
 
-/** Tools that only plan or talk get no step of their own. */
-const SILENT_TOOLS = new Set(["TodoWrite", "ExitPlanMode"]);
+/** Tools that only plan, load other tools or talk get no step of their own. */
+const SILENT_TOOLS = new Set(["TodoWrite", "ExitPlanMode", "ToolSearch"]);
+const PLAN_LINE = /^PLAN:\s*(.+)$/gm;
+const NOW_LINE = /^NOW:\s*(\d+)\s*$/gm;
 
 type Json = Record<string, unknown>;
 
@@ -91,12 +93,28 @@ function readablePattern(pattern: string): string {
   return choices.length === 1 ? choices.join("") : `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
 }
 
+/** "mcp__teamroom__teamroom_post_note" reads as "teamroom: post note". */
+function mcpLabel(name: string): string {
+  const [, server = "", tool = ""] = name.split("__");
+  const words = tool.replace(new RegExp(`^${server}_`), "").replace(/_/g, " ");
+  return `${server}: ${words}`;
+}
+
+function pathOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return url;
+  }
+}
+
 /** How a tool call reads on the page: "Read src/app.ts", "Ran npm test". */
 export function describeTool(
   name: string,
   input: Json,
   root: string
-): { kind: FixStepKind; label: string; detail?: string } {
+): { kind: FixStepKind; label: string; detail?: string; path?: string } {
   const file = relative(text(input.file_path) || text(input.notebook_path), root);
   switch (name) {
     case "Read":
@@ -108,26 +126,57 @@ export function describeTool(
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return { kind: "change", label: `Changed ${file}` };
+      return { kind: "change", label: `Changed ${file}`, path: file };
     case "Write":
-      return { kind: "change", label: `Wrote ${file}` };
+      return { kind: "change", label: `Wrote ${file}`, path: file };
     case "Bash": {
       // Claude usually describes a command in words; without that, tend says what the parts do.
       const description = text(input.description);
-      const command = firstLine(text(input.command));
+      const command = firstLine(text(input.command).replaceAll(`${root}/`, "").replaceAll(root, "."));
       const parts = describeCommand(text(input.command));
       return { kind: parts.kind, label: description || parts.label, detail: command };
     }
     case "WebSearch":
       return { kind: "lookup", label: `Looked up ${text(input.query)}` };
     case "WebFetch":
-      return { kind: "lookup", label: `Read ${hostOf(text(input.url))}` };
+      return { kind: "lookup", label: `Read ${hostOf(text(input.url))}`, detail: pathOf(text(input.url)) };
+    case "Skill":
+      return { kind: "read", label: `Opened the ${text(input.skill) || "skill"} guide` };
     case "Task":
-    case "Agent":
-      return { kind: "search", label: "Asked a helper to look around" };
+    case "Agent": {
+      const task = text(input.description);
+      return { kind: "search", label: task ? `Asked a helper: ${task}` : "Asked a helper to look around" };
+    }
+    case "SendMessage":
+      return { kind: "search", label: "Gave a helper more to look into" };
     default:
-      return { kind: "search", label: `Used ${name}` };
+      return name.startsWith("mcp__")
+        ? { kind: "lookup", label: mcpLabel(name) }
+        : { kind: "search", label: `Used ${name}` };
   }
+}
+
+/**
+ * Claude writes "PLAN: ..." lines before it starts and "NOW: 2" when it moves to step 2.
+ * A new set of PLAN lines replaces the plan; NOW ticks off everything before it.
+ */
+export function readPlan(words: string, plan: FixPlanItem[] | undefined): FixPlanItem[] | undefined {
+  const lines = [...words.matchAll(PLAN_LINE)].map((match) => (match[1] ?? "").trim()).filter(Boolean);
+  let next: FixPlanItem[] | undefined = lines.length
+    ? lines.map((line, index) => ({ text: line.replace(/^\d+[.)]\s*/, ""), state: index === 0 ? "current" : "ahead" }))
+    : plan;
+  for (const match of words.matchAll(NOW_LINE)) {
+    const current = Number(match[1]) - 1;
+    next = next?.map((item, index) => ({
+      ...item,
+      state: index < current ? "done" : index === current ? "current" : "ahead",
+    }));
+  }
+  return next;
+}
+
+function finishPlan(plan: FixPlanItem[] | undefined): FixPlanItem[] | undefined {
+  return plan?.map((item) => ({ ...item, state: "done" }));
 }
 
 /** Claude ends with "SUMMARY: ..." and "COMMIT: ..." lines. Without them, its last words are the summary. */
@@ -139,9 +188,14 @@ export function parseClosing(result: string): { summary: string; commitMessage?:
   return { summary, ...(commit && CONVENTIONAL.test(commit) ? { commitMessage: commit } : {}) };
 }
 
-/** Claude's words without the closing lines, which the page shows on their own. */
+/** Claude's words without the closing, plan and progress lines, which the page shows on their own. */
 function withoutClosing(words: string): string {
-  return words.replace(/^SUMMARY:[\s\S]*$/m, "").trim();
+  return words
+    .replace(/^SUMMARY:[\s\S]*$/m, "")
+    .replace(PLAN_LINE, "")
+    .replace(NOW_LINE, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** A commit subject in the user's style: conventional, short, no em dashes. */
@@ -201,17 +255,26 @@ export function applyEvent(run: FixRun, event: unknown, root: string, now = new 
 
   if (event.type === "assistant" && isObject(event.message) && Array.isArray(event.message.content)) {
     const steps = [...run.steps];
+    let plan = run.plan;
     for (const block of event.message.content) {
       if (!isObject(block)) continue;
       if (block.type === "tool_use" && !SILENT_TOOLS.has(text(block.name))) {
-        const { kind, label, detail } = describeTool(text(block.name), isObject(block.input) ? block.input : {}, root);
-        steps.push(step(text(block.id) || `tool-${steps.length}`, at, kind, label, detail));
+        const described = describeTool(text(block.name), isObject(block.input) ? block.input : {}, root);
+        const entry = step(
+          text(block.id) || `tool-${steps.length}`,
+          at,
+          described.kind,
+          described.label,
+          described.detail
+        );
+        steps.push(described.path ? { ...entry, path: described.path } : entry);
       } else if (block.type === "text") {
+        plan = readPlan(text(block.text), plan);
         const words = withoutClosing(text(block.text));
         if (words) steps.push(step(`note-${steps.length}`, at, "note", words));
       }
     }
-    return { ...run, steps };
+    return { ...run, steps, ...(plan ? { plan } : {}) };
   }
 
   if (event.type === "user" && isObject(event.message) && Array.isArray(event.message.content)) {
@@ -237,6 +300,7 @@ export function applyEvent(run: FixRun, event: unknown, root: string, now = new 
       ...(typeof event.total_cost_usd === "number" ? { costUsd: event.total_cost_usd } : {}),
       ...(typeof event.num_turns === "number" ? { turns: event.num_turns } : {}),
       ...(isError ? { error: summary || "Claude stopped with an error." } : {}),
+      ...(run.plan && !isError ? { plan: finishPlan(run.plan) } : {}),
       steps: withoutClosingNotes(run.steps).map((entry) =>
         entry.status === "running" ? { ...entry, status: "ok" } : entry
       ),

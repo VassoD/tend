@@ -55,13 +55,15 @@ The same shape means the same thing everywhere (brief, projects):
 
 ## The fix page
 
-Watching Claude work should feel like reading over a colleague's shoulder, not watching a log scroll.
+Watching Claude work should feel like looking over a gardener's shoulder, not watching a log scroll.
 
-- **Track:** four stations, Reading, Changing, Checking, Ready for you. The current one breathes (no motion when reduced motion is set); a stopped run ends in berry "Stopped". The stage comes from the steps, so it is honest: no change yet means still reading.
-- **Live line:** the last thing Claude did, in serif italic, with a running clock.
-- **Steps:** one line each, in plain words ("Read days.js", "Ran npm test"); the raw command, when there is one, sits under it in small code. A refused tool shows a berry mark and "Not allowed". Claude's own words appear as quiet notes.
-- **Ready:** "What Claude says", then Keep it, Show the changes, Throw it away, and one line saying Keep it commits on the branch and pushes nothing. A diff up to 80 changed lines opens by itself.
-- The Fix tab only appears once there has been a fix, with a dot while Claude works.
+- **The gardener:** tend's own character (not anyone's mascot), drawn in ink with a sage smock. It stands over the station Claude has reached and walks to the next: a book while reading, a trowel while changing, a watering can while checking, a wave and a grown sprout when ready, arms down when stopped. It bobs gently while working; no motion when reduced motion is set.
+- **Track:** Reading, Changing, Checking, Ready for you. The stage comes from the steps, so it is honest: an edit after the checks goes back to Changing.
+- **Claude's plan:** Claude writes `PLAN:` lines first and `NOW: n` as it moves on; tend shows them as a checklist beside the track (sage dot done, breathing ring now, pencil ring next).
+- **Live line and thought:** the last thing Claude did with a clock, and under it Claude's latest words in serif italic with a sage rule.
+- **Steps:** plain words. Alike steps in a row share a line ("Read 4 pages on platform.claude.com", "Typecheck (3 times)"); the raw command sits under it in small code. Long notes fold to their opening with "Show all". A refused tool shows a berry mark and "Not allowed".
+- **Files** appear as soon as Claude edits them ("being changed"), with counts once it finishes. Folder in small pencil above the file name.
+- **Ready:** "What Claude says", then Keep it, Show the changes, Throw it away. A diff up to 80 changed lines opens by itself.
 
 ## Words
 

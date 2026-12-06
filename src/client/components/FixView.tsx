@@ -1,31 +1,35 @@
 import { type ReactElement, useEffect, useState } from "react";
 import { useFix } from "@/client/hooks/FixContext";
 import { isWorking, useFixDiff } from "@/client/hooks/useFix";
+import { groupSteps, latestThought, type StepRow, stageOf, touchedFiles } from "@/client/lib/fix-steps";
 import { plural } from "@/client/lib/format";
-import type { FixRun, FixStep } from "@/shared/types";
-import { Prose } from "./Prose";
+import type { FixPlanItem, FixRun } from "@/shared/types";
+import { Gardener } from "./Gardener";
+import { Markdown, Prose } from "./Prose";
 
-type Stage = "reading" | "changing" | "checking" | "ready";
-
-const STAGES: { key: Stage; label: string }[] = [
-  { key: "reading", label: "Reading" },
-  { key: "changing", label: "Changing" },
-  { key: "checking", label: "Checking" },
-  { key: "ready", label: "Ready for you" },
-];
+const STATIONS = ["Reading", "Changing", "Checking", "Ready for you"];
+/** A note longer than this is folded to its first paragraph. */
+const NOTE_FOLD_CHARS = 280;
+const THOUGHT_CHARS = 240;
+const NOTE_FOLD_LEAD_CHARS = 160;
 
 const SECOND_MS = 1000;
 /** A change this small is shown straight away; a bigger one waits for "Show the changes". */
 const DIFF_SHOWN_LINES = 80;
 const MINUTE_S = 60;
 
-/** How far Claude got: it reads first, then changes files, then runs the project's checks. */
-function stageOf(run: FixRun): Stage {
-  if (run.status !== "preparing" && run.status !== "running") return "ready";
+/** The furthest station the steps reach; a finished fix is at the last one. */
+function stationOf(run: FixRun): number {
+  if (run.status === "ready" || run.status === "kept") return STATIONS.length - 1;
   const firstChange = run.steps.findIndex((step) => step.kind === "change");
-  if (firstChange === -1) return "reading";
-  const checkedAfter = run.steps.slice(firstChange).some((step) => step.kind === "run");
-  return checkedAfter ? "checking" : "changing";
+  if (firstChange === -1) return 0;
+  const lastChange = run.steps.findLastIndex((step) => step.kind === "change");
+  return run.steps.slice(lastChange).some((step) => step.kind === "run") ? 2 : 1;
+}
+
+function shorten(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
 function clock(fromIso: string, toMs: number): string {
@@ -61,48 +65,124 @@ function headingFor(run: FixRun, projectName: string): string {
 }
 
 function Track({ run }: { run: FixRun }): ReactElement {
-  const current = stageOf(run);
-  const reached = STAGES.findIndex((stage) => stage.key === current);
-  const failed = ["failed", "stopped", "interrupted"].includes(run.status);
+  const reached = stationOf(run);
+  const stage = stageOf(run);
+  const stopped = stage === "stopped" || run.status === "discarded";
+  const working = isWorking(run);
   return (
-    <ol className="track" aria-label="Progress">
-      {STAGES.map((stage, index) => {
-        let state = index < reached ? "passed" : index === reached ? "current" : "ahead";
-        if (stage.key === "ready" && index === reached) state = failed ? "failed" : "passed";
-        if (isWorking(run) && index === reached) state = "current";
-        return (
-          <li key={stage.key} className={`station ${state}`} aria-current={state === "current" ? "step" : undefined}>
-            <span className="station-mark" aria-hidden="true" />
-            <span className="station-label">{failed && stage.key === "ready" ? "Stopped" : stage.label}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <div className="track-wrap">
+      <div className="gardener-slot" style={{ left: `${(reached / STATIONS.length) * 100}%` }}>
+        <Gardener stage={run.status === "discarded" ? "stopped" : stage} isWorking={working} />
+      </div>
+      <ol className="track" aria-label="Progress">
+        {STATIONS.map((label, index) => {
+          const isLast = index === STATIONS.length - 1;
+          let state = index < reached ? "passed" : index === reached ? "current" : "ahead";
+          if (index === reached && !working) state = stopped ? (isLast ? "failed" : "current") : "passed";
+          if (isLast && stopped) state = "failed";
+          return (
+            <li key={label} className={`station ${state}`} aria-current={state === "current" ? "step" : undefined}>
+              <span className="station-mark" aria-hidden="true" />
+              <span className="station-label">{isLast && stopped ? "Stopped" : label}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
-function StepLine({ step, startedAt }: { step: FixStep; startedAt: string }): ReactElement {
-  if (step.kind === "note") {
+function Plan({ plan }: { plan: FixPlanItem[] }): ReactElement {
+  return (
+    <section className="plan" aria-labelledby="plan-title">
+      <h2 id="plan-title" className="section-title">
+        Claude's plan
+      </h2>
+      <ol>
+        {plan.map((item) => (
+          <li
+            key={item.text}
+            className={`plan-item ${item.state}`}
+            aria-current={item.state === "current" ? "step" : undefined}
+          >
+            <span
+              className="plan-mark"
+              role="img"
+              aria-label={{ done: "Done", current: "Now", ahead: "Next" }[item.state]}
+            />
+            <Prose text={item.text} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The opening paragraphs of a long note, enough to say what it is about. */
+function foldedPart(text: string): string {
+  const blocks = text.split(/\n\s*\n/);
+  const shown: string[] = [];
+  for (const block of blocks) {
+    shown.push(block);
+    if (shown.join(" ").length >= NOTE_FOLD_LEAD_CHARS) break;
+  }
+  return shown.join("\n\n");
+}
+
+function Note({ text }: { text: string }): ReactElement {
+  const [isOpen, setOpen] = useState(false);
+  const first = foldedPart(text);
+  const isLong = text.length > NOTE_FOLD_CHARS && first.length < text.length;
+  return (
+    <div className="step-note">
+      {isLong && !isOpen ? <Markdown text={first} /> : <Markdown text={text} />}
+      {isLong && (
+        <button type="button" className="link-button" onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}>
+          {isOpen ? "Show less" : "Show all"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function StepLine({ row, startedAt }: { row: StepRow; startedAt: string }): ReactElement {
+  const time = <span className="step-time">{clock(startedAt, new Date(row.at).getTime())}</span>;
+  if (row.kind === "note") {
     return (
       <li className="step note">
-        <span className="step-time">{clock(startedAt, new Date(step.at).getTime())}</span>
-        <p className="step-note">
-          <Prose text={step.detail ?? step.label} />
-        </p>
+        {time}
+        <Note text={row.label} />
       </li>
     );
   }
-  const statusWord = { running: "Working", ok: "Done", failed: "Failed", refused: "Not allowed" }[step.status];
+  const statusWord = { running: "Working", ok: "Done", failed: "Failed", refused: "Not allowed" }[row.status];
   return (
-    <li className={`step ${step.status}`}>
-      <span className="step-time">{clock(startedAt, new Date(step.at).getTime())}</span>
-      <span className={`step-mark ${step.status}`} role="img" aria-label={statusWord} />
+    <li className={`step ${row.status}`}>
+      {time}
+      <span className={`step-mark ${row.status}`} role="img" aria-label={statusWord} />
       <span className="step-text">
-        {step.label}
-        {step.detail && <code className="step-detail">{step.detail}</code>}
-        {step.status === "refused" && <span className="step-detail">Not allowed, so Claude did not do it.</span>}
+        {row.label}
+        {row.detail && <code className="step-detail">{row.detail}</code>}
+        {row.details.length > 0 && (
+          <span className="step-detail step-list">
+            {row.details.map((detail) => (
+              <code key={detail}>{detail}</code>
+            ))}
+          </span>
+        )}
+        {row.status === "refused" && <span className="step-detail">Not allowed, so Claude did not do it.</span>}
       </span>
     </li>
+  );
+}
+
+function FilePath({ path }: { path: string }): ReactElement {
+  const slash = path.lastIndexOf("/");
+  return (
+    <span className="fix-file">
+      {slash > 0 && <span className="fix-dir">{path.slice(0, slash + 1)}</span>}
+      {path.slice(slash + 1)}
+    </span>
   );
 }
 
@@ -156,6 +236,9 @@ export function FixView({ names }: { names: Map<string, string> }): ReactElement
   const projectName = names.get(run.project) ?? run.project;
   const working = isWorking(run);
   const lastAction = [...run.steps].reverse().find((step) => step.kind !== "note");
+  const thought = working ? latestThought(run) : undefined;
+  const touched = touchedFiles(run);
+  const rows = groupSteps(run.steps);
   const failure = Object.values(actions).find((mutation) => mutation.isError)?.error;
 
   return (
@@ -163,16 +246,25 @@ export function FixView({ names }: { names: Map<string, string> }): ReactElement
       <p className="note-heading">{headingFor(run, projectName)}</p>
       <h1 className="action fix-action">{run.action}</h1>
 
-      <Track run={run} />
-
-      {working && (
-        <p className="fix-now">
-          {run.status === "preparing"
-            ? "Making a separate copy of the repo…"
-            : (lastAction?.label ?? "Reading the task…")}
-          <span className="fix-clock">{clock(run.startedAt, now)}</span>
-        </p>
-      )}
+      <div className={`fix-stage${run.plan?.length ? " with-plan" : ""}`}>
+        <div className="fix-stage-main">
+          <Track run={run} />
+          {working && (
+            <p className="fix-now">
+              {run.status === "preparing"
+                ? "Making a separate copy of the repo…"
+                : (lastAction?.label ?? "Reading the task…")}
+              <span className="fix-clock">{clock(run.startedAt, now)}</span>
+            </p>
+          )}
+          {thought && (
+            <p className="fix-thought">
+              <Prose text={shorten(thought, THOUGHT_CHARS)} />
+            </p>
+          )}
+        </div>
+        {run.plan && run.plan.length > 0 && <Plan plan={run.plan} />}
+      </div>
       {failure && <p className="problem">{failure.message}</p>}
       {run.error && !working && run.status !== "discarded" && <p className="problem">{run.error}</p>}
 
@@ -237,25 +329,34 @@ export function FixView({ names }: { names: Map<string, string> }): ReactElement
           <h2 id="steps-title" className="section-title">
             What Claude did
           </h2>
-          {run.steps.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="quiet">Nothing yet.</p>
           ) : (
             <ol className="steps">
-              {run.steps.map((step) => (
-                <StepLine key={step.id} step={step} startedAt={run.startedAt} />
+              {rows.map((row) => (
+                <StepLine key={row.id} row={row} startedAt={run.startedAt} />
               ))}
             </ol>
           )}
         </section>
         <aside className="fix-side" aria-label="Files and details">
           <h2 className="section-title">Files changed</h2>
-          {run.files.length === 0 ? (
-            <p className="quiet">{working ? "Shown when Claude finishes." : "None."}</p>
+          {run.files.length === 0 && touched.length > 0 ? (
+            <ul className="fix-files">
+              {touched.map((file) => (
+                <li key={file}>
+                  <FilePath path={file} />
+                  <span className="quiet">{working ? "being changed" : ""}</span>
+                </li>
+              ))}
+            </ul>
+          ) : run.files.length === 0 ? (
+            <p className="quiet">{working ? "None yet." : "None."}</p>
           ) : (
             <ul className="fix-files">
               {run.files.map((file) => (
                 <li key={file.path}>
-                  <span className="fix-file">{file.path}</span>
+                  <FilePath path={file.path} />
                   <span className="figure">
                     <span className="added">+{file.added}</span> <span className="removed">−{file.removed}</span>
                   </span>

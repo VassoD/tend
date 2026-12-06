@@ -13,9 +13,10 @@ const result = (id, isError = false, content = "ok") =>
   print({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError, content }] } });
 
 print({ type: "system", subtype: "init", model: "claude-test-model" });
+print({ type: "assistant", message: { content: [{ type: "text", text: "PLAN: Read math.js\nPLAN: Fix add" }] } });
 tool("t1", "Read", { file_path: file });
 result("t1");
-print({ type: "assistant", message: { content: [{ type: "text", text: "The add function subtracts." }] } });
+print({ type: "assistant", message: { content: [{ type: "text", text: "NOW: 2\nThe add function subtracts." }] } });
 tool("t2", "Edit", { file_path: file, old_string: "a - b", new_string: "a + b" });
 writeFileSync(file, readFileSync(file, "utf8").replace("a - b", "a + b"));
 result("t2");

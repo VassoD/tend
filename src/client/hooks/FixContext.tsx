@@ -1,4 +1,4 @@
-import { createContext, type ReactElement, type ReactNode, useContext } from "react";
+import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useState } from "react";
 import type { FixRun } from "@/shared/types";
 import { type FixActions, isOpenFix, isWorking, useFixActions, useLatestFix } from "./useFix";
 
@@ -9,9 +9,13 @@ interface FixState {
   fix: (itemKey: string) => void;
   /** Shows the fix view. */
   show: () => void;
+  /** The f key: the first press asks, the second starts, so a stray key never starts a run. */
+  press: (itemKey: string) => void;
   /** What the Fix button should say and do for one item. */
   buttonFor: (itemKey: string) => { label: string; disabled: boolean; title?: string; onClick: () => void };
 }
+
+const ARMED_MS = 4000;
 
 const FixContext = createContext<FixState | undefined>(undefined);
 
@@ -19,7 +23,16 @@ export function FixProvider({ onShow, children }: { onShow: () => void; children
   const latest = useLatestFix().data;
   const actions = useFixActions();
 
+  const [armed, setArmed] = useState<string>();
+
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => setArmed(undefined), ARMED_MS);
+    return () => clearTimeout(timer);
+  }, [armed]);
+
   const fix = (itemKey: string): void => {
+    setArmed(undefined);
     actions.start.mutate(itemKey, { onSuccess: onShow });
   };
   const buttonFor = (itemKey: string): ReturnType<FixState["buttonFor"]> => {
@@ -28,11 +41,20 @@ export function FixProvider({ onShow, children }: { onShow: () => void; children
     if (isWorking(latest)) {
       return { label: "Fix it", disabled: true, title: "Claude is busy with another fix.", onClick: () => undefined };
     }
-    return { label: "Fix it", disabled: actions.start.isPending, onClick: () => fix(itemKey) };
+    const label = armed === itemKey ? "Press again to start" : "Fix it";
+    return { label, disabled: actions.start.isPending, onClick: () => fix(itemKey) };
+  };
+  const press = (itemKey: string): void => {
+    const button = buttonFor(itemKey);
+    if (button.disabled) return;
+    if (button.label === "See the fix" || armed === itemKey) button.onClick();
+    else setArmed(itemKey);
   };
 
   return (
-    <FixContext.Provider value={{ latest, actions, fix, show: onShow, buttonFor }}>{children}</FixContext.Provider>
+    <FixContext.Provider value={{ latest, actions, fix, show: onShow, press, buttonFor }}>
+      {children}
+    </FixContext.Provider>
   );
 }
 

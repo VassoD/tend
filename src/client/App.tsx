@@ -144,9 +144,7 @@ export function App(): ReactElement {
     p: () => setView("projects"),
     r: () => actions.check.mutate(undefined),
     f: () => {
-      if (!target) return;
-      const button = fix.buttonFor(itemKey(target));
-      if (!button.disabled) button.onClick();
+      if (target) fix.press(itemKey(target));
     },
     Escape: () => {
       setConfirmingDelete(null);

@@ -188,6 +188,11 @@ describe("Fixer", () => {
       ["change", "ok"],
       ["run", "refused"],
     ]);
+    expect(run.steps.find((entry) => entry.kind === "note")?.label).toBe("The add function subtracts.");
+    expect(run.plan).toEqual([
+      { text: "Read math.js", state: "done" },
+      { text: "Fix add", state: "done" },
+    ]);
     expect(run.files).toEqual([{ path: "math.js", added: 1, removed: 1 }]);
     expect(await fixer.diff(run.id)).toContain("+export const add = (a, b) => a + b;");
     expect(readFileSync(path.join(repo, "math.js"), "utf8")).toContain("a - b");

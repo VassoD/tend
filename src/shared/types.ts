@@ -191,9 +191,17 @@ export interface FixStep {
   kind: FixStepKind;
   /** "Read src/routes/rag.ts", "Ran npm test". */
   label: string;
-  /** For notes: Claude's own words. For commands: what it said it was doing. */
+  /** For notes: Claude's own words. For commands: the command itself. For lookups: the page. */
   detail?: string;
+  /** The file a change touched, relative to the project. */
+  path?: string;
   status: "running" | "ok" | "failed" | "refused";
+}
+
+/** One line of the plan Claude writes before it starts, ticked off as it says where it is. */
+export interface FixPlanItem {
+  text: string;
+  state: "done" | "current" | "ahead";
 }
 
 export const FIX_STATUSES = [
@@ -226,6 +234,7 @@ export interface FixRun {
   endedAt?: string;
   model?: string;
   steps: FixStep[];
+  plan?: FixPlanItem[];
   files: FixFile[];
   /** Claude's closing words: what it changed and how it checked. */
   summary?: string;
