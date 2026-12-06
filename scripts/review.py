@@ -129,14 +129,58 @@ def gh_json(*args: str) -> object:
         return None
 
 
+FAILED_STATUSES = {"failure", "error"}
+FAILED_CONCLUSIONS = {"failure", "timed_out", "startup_failure"}
+
+
+def latest_commit_checks(repo: str, branch: str) -> "dict | None":
+    """What GitHub shows next to the branch's latest commit: commit statuses (Vercel, Netlify) and check runs.
+
+    Only that commit counts, so an old failed run of a workflow that no longer runs is never reported as broken.
+    """
+    commit = gh_json("api", f"repos/{repo}/commits/{branch}")
+    if not isinstance(commit, dict) or not commit.get("sha"):
+        return None
+    sha = commit["sha"]
+    status = gh_json("api", f"repos/{repo}/commits/{sha}/status")
+    runs = gh_json("api", f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
+    checks = []
+    for entry in (status or {}).get("statuses", []) if isinstance(status, dict) else []:
+        state = entry.get("state")
+        result = "failure" if state in FAILED_STATUSES else "pending" if state == "pending" else "success"
+        checks.append({"name": entry.get("context", "status"), "result": result, "url": entry.get("target_url") or "", "at": entry.get("updated_at") or ""})
+    for entry in (runs or {}).get("check_runs", []) if isinstance(runs, dict) else []:
+        if entry.get("status") != "completed":
+            result = "pending"
+        elif entry.get("conclusion") in FAILED_CONCLUSIONS:
+            result = "failure"
+        else:
+            result = "success"
+        checks.append({"name": entry.get("name", "check"), "result": result, "url": entry.get("html_url") or entry.get("details_url") or "", "at": entry.get("completed_at") or entry.get("started_at") or ""})
+    if not checks:
+        return None
+    failing = [check for check in checks if check["result"] == "failure"]
+    pending = [check for check in checks if check["result"] == "pending"]
+    shown = (failing or pending or checks)[0]
+    return {
+        "conclusion": "failure" if failing else "pending" if pending else "success",
+        "workflowName": shown["name"],
+        "url": shown["url"],
+        "at": shown["at"],
+        "sha": sha,
+        "subject": (commit.get("commit", {}).get("message") or "").split("\n")[0],
+        "failing": [check["name"] for check in failing],
+    }
+
+
 def github_facts(repo: str) -> dict:
     default_branch = gh_json("repo", "view", repo, "--json", "defaultBranchRef")
     branch = (default_branch or {}).get("defaultBranchRef", {}).get("name") if isinstance(default_branch, dict) else None
     facts: dict = {"repo": repo, "defaultBranch": branch}
     if branch:
-        runs = gh_json("run", "list", "-R", repo, "--branch", branch, "--limit", "1", "--json", "conclusion,status,workflowName,createdAt,url")
-        if isinstance(runs, list) and runs:
-            facts["ci"] = runs[0]
+        ci = latest_commit_checks(repo, branch)
+        if ci:
+            facts["ci"] = ci
     pulls = gh_json("pr", "list", "-R", repo, "--state", "open", "--limit", "50", "--json", "number,title,url,isDraft,author")
     if isinstance(pulls, list):
         me = gh_json("api", "user")

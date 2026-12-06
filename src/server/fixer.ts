@@ -342,6 +342,22 @@ async function defaultBranch(repo: string): Promise<string> {
   return "HEAD";
 }
 
+/**
+ * Where a fix starts: the default branch as it is on GitHub, fetched first, so a fix for something merged there
+ * (a deploy that broke) sees that code even when your checkout is behind. Your own branch when there is no remote.
+ */
+async function startingPoint(repo: string): Promise<string> {
+  const name = await defaultBranch(repo);
+  if (name === "HEAD") return name;
+  await git(["fetch", "--quiet", "origin", name], repo).catch(() => undefined);
+  const remote = `origin/${name}`;
+  const fetched = await git(["rev-parse", "--verify", "--quiet", remote], repo).then(
+    () => true,
+    () => false
+  );
+  return fetched ? remote : name;
+}
+
 /** A run that was going when tend stopped: the fix is interrupted, a second look just did not finish. */
 function afterRestart(run: FixRun): FixRun {
   if (run.status === "reviewing") {
@@ -498,12 +514,12 @@ export class Fixer {
 
   private async prepareAndRun(run: FixRun, item: InboxItem, projectPath: string): Promise<void> {
     const repo = (await git(["rev-parse", "--show-toplevel"], projectPath)).trim();
-    const base = await defaultBranch(repo);
+    const base = await startingPoint(repo);
     const branches = new Set((await git(["branch", "--format=%(refname:short)"], repo)).split("\n").filter(Boolean));
     const branch = branchName(run.action, branches);
     const worktree = path.join(this.worktreeRoot, run.id);
     await fs.mkdir(this.worktreeRoot, { recursive: true });
-    await git(["worktree", "add", "-b", branch, worktree, base], repo);
+    await git(["worktree", "add", "--no-track", "-b", branch, worktree, base], repo);
     this.worktrees.set(run.id, { repo, path: worktree });
     await linkNodeModules(repo, worktree);
     await this.update(run.id, { branch, status: "running" });

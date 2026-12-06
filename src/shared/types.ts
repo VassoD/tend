@@ -77,7 +77,20 @@ export const factsSchema = z.object({
   github: z
     .object({
       repo: z.string(),
-      ci: z.object({ conclusion: z.string(), workflowName: z.string(), url: z.string() }).partial().optional(),
+      defaultBranch: z.string().nullable().optional(),
+      /** What GitHub shows on the default branch's latest commit: commit statuses (Vercel) and check runs. */
+      ci: z
+        .object({
+          conclusion: z.string(),
+          workflowName: z.string(),
+          url: z.string(),
+          at: z.string(),
+          sha: z.string(),
+          subject: z.string(),
+          failing: z.array(z.string()),
+        })
+        .partial()
+        .optional(),
       openPullRequests: z.number().optional(),
       myPullRequests: z
         .array(z.object({ number: z.number(), title: z.string(), url: z.string(), isDraft: z.boolean() }))

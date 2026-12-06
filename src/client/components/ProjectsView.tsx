@@ -41,12 +41,14 @@ function CommitStrip({ project }: { project: ProjectRow }): ReactElement {
   );
 }
 
+/** What GitHub shows on the default branch's latest commit, deploys like Vercel included. */
 function ciText(project: ProjectRow): { text: string; tone: string; url?: string } {
   const ci = project.facts?.github?.ci;
-  if (!ci?.conclusion) return { text: "no CI", tone: "quiet" };
-  return ci.conclusion === "success"
-    ? { text: "CI passing", tone: "well", ...(ci.url ? { url: ci.url } : {}) }
-    : { text: `CI ${ci.conclusion}`, tone: "broken", ...(ci.url ? { url: ci.url } : {}) };
+  if (!ci?.conclusion) return { text: "no checks", tone: "quiet" };
+  const link = ci.url ? { url: ci.url } : {};
+  if (ci.conclusion === "success") return { text: "passing", tone: "well", ...link };
+  if (ci.conclusion === "pending") return { text: `${ci.workflowName ?? "checks"} running`, tone: "quiet", ...link };
+  return { text: `${ci.failing?.join(", ") || ci.workflowName || "a check"} failing`, tone: "broken", ...link };
 }
 
 function advisoryText(critical: number, high: number): string {

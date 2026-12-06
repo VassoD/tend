@@ -124,6 +124,46 @@ describe("Store", () => {
     expect(await store.acceptFinding("alpha/model")).toMatchObject({ fromFinding: "alpha/model", due: "2027-02-01" });
   });
 
+  it("should turn a failing deploy on the default branch into a broken finding you can take on or dismiss", async () => {
+    const failingCommit = "a6275dcc056f636c12a4cef753c6ec44d64cd97e";
+    const github = (ci: Record<string, unknown>): Record<string, unknown> => ({
+      checkedAt: "2026-12-06T18:00:00Z",
+      outdated: [],
+      notes: [],
+      github: { repo: "me/alpha", defaultBranch: "main", ci },
+    });
+    await data.write("facts.json", {
+      projects: {
+        alpha: github({
+          conclusion: "failure",
+          workflowName: "Vercel",
+          url: "https://vercel.com/me/alpha/dpl",
+          at: "2026-12-06T17:41:02Z",
+          sha: failingCommit,
+          subject: "fix: upgrade next",
+          failing: ["Vercel"],
+        }),
+        beta: github({ conclusion: "success", workflowName: "Vercel", sha: "b".repeat(40) }),
+      },
+    });
+
+    const findings = (await store.readReview()).findings;
+    expect(findings).toEqual([
+      expect.objectContaining({
+        id: "alpha/ci:a6275dcc056f",
+        severity: "high",
+        kind: "ci",
+        title: "Vercel is failing on main",
+        evidence: "https://vercel.com/me/alpha/dpl",
+        dueDate: "2026-12-06",
+      }),
+    ]);
+    expect(await store.acceptFinding("alpha/ci:a6275dcc056f")).toMatchObject({
+      text: "Make Vercel pass again on main",
+      fromFinding: "alpha/ci:a6275dcc056f",
+    });
+  });
+
   it("should say clearly when projects.json is missing", async () => {
     await expect(new Store(`${data.dir}/missing`).readProjects()).rejects.toBeInstanceOf(StorageError);
   });

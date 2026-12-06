@@ -458,6 +458,28 @@ describe("Fixer", () => {
     expect(git("show", "--name-only", "--format=", run.branch).trim()).toBe("math.js");
   });
 
+  it("should start a fix from what is on GitHub, not from a local branch that is behind it", async () => {
+    const remote = path.join(data.dir, "remote.git");
+    execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remote]);
+    git("remote", "add", "origin", remote);
+    git("push", "--quiet", "-u", "origin", "main");
+    git("remote", "set-head", "origin", "main");
+    const other = path.join(data.dir, "other-clone");
+    execFileSync("git", ["clone", "--quiet", remote, other]);
+    writeFileSync(path.join(other, "merged-on-github.js"), "export {};\n");
+    const inOther = (...args: string[]): string => execFileSync("git", args, { cwd: other, encoding: "utf8" });
+    inOther("add", "-A");
+    inOther("-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "--quiet", "-m", "feat: merged");
+    inOther("push", "--quiet", "origin", "main");
+
+    const fixer = new Fixer(data.dir, { worktreeRoot: path.join(data.dir, "worktrees"), claude: FAKE_CLAUDE });
+    const started = await fixer.start({ item, projectPath: repo });
+    const run = await waitFor(fixer, started.id, ["ready", "failed"]);
+    expect(run.status).toBe("ready");
+    expect(existsSync(path.join(data.dir, "worktrees", run.id, "merged-on-github.js"))).toBe(true);
+    expect(git("rev-parse", "main").trim()).not.toBe(git("rev-parse", "origin/main").trim());
+  });
+
   it("should start many fixes in one project at the same moment without git tripping over itself", async () => {
     const count = 8;
     const fixer = new Fixer(data.dir, {

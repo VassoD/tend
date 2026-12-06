@@ -12,6 +12,7 @@ import {
   reviewFileSchema,
   type Todo,
 } from "../shared/types.js";
+import { checkFindings } from "./check-findings.js";
 import { NotFoundError, StorageError, ValidationError } from "./errors.js";
 
 export const PROJECTS_FILE = "projects.json";
@@ -94,14 +95,18 @@ export class Store {
     return { checkedAt: parsed.data.checkedAt, bySlug };
   }
 
+  /** The daily review's findings, plus what the latest check found broken on its own, like a failing deploy. */
   async readReview(): Promise<ReviewData> {
-    const parsed = reviewFileSchema.safeParse((await readJson(this.file(REVIEW_FILE))) ?? {});
-    if (!parsed.success) return { findings: [] };
-    const findings = parsed.data.findings.flatMap((value) => {
-      const finding = findingSchema.safeParse(value);
-      return finding.success ? [finding.data] : [];
-    });
-    return { ranAt: parsed.data.ranAt, summary: parsed.data.summary, findings };
+    const [raw, facts] = await Promise.all([readJson(this.file(REVIEW_FILE)), this.readFacts()]);
+    const parsed = reviewFileSchema.safeParse(raw ?? {});
+    const fromReview = parsed.success
+      ? parsed.data.findings.flatMap((value) => {
+          const finding = findingSchema.safeParse(value);
+          return finding.success ? [finding.data] : [];
+        })
+      : [];
+    const findings = [...fromReview, ...checkFindings(facts)];
+    return parsed.success ? { ranAt: parsed.data.ranAt, summary: parsed.data.summary, findings } : { findings };
   }
 
   /** Runs changes one after another, so two clicks never overwrite each other. */

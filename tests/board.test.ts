@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAway, buildBoard, buildInbox, buildTimeline } from "@/server/board";
+import { checkFindings } from "@/server/check-findings";
 import type { InboxItem, Todo } from "@/shared/types";
 import { finding, NOW, projectsFile } from "./helpers";
 
@@ -186,6 +187,44 @@ describe("buildTimeline", () => {
         label: "2 commits",
       },
     ]);
+  });
+});
+
+describe("checkFindings", () => {
+  const failing = {
+    bySlug: {
+      alpha: {
+        checkedAt: NOW,
+        outdated: [],
+        notes: [],
+        recentCommits: [],
+        github: {
+          repo: "me/alpha",
+          defaultBranch: "main",
+          ci: { conclusion: "failure", workflowName: "Vercel", sha: "c".repeat(40), at: "2026-12-06T08:00:00Z" },
+        },
+      },
+    },
+  };
+
+  it("should put a failing deploy on the default branch first, as broken, until you dismiss it", () => {
+    const review = {
+      findings: [finding({ id: "alpha/high", project: "alpha", severity: "high" }), ...checkFindings(failing)],
+    };
+    const inbox = buildInbox(projectsFile(), review, new Date(NOW));
+    expect(keys(inbox)).toEqual(["alpha/ci:cccccccccccc", "alpha/high"]);
+    expect(inbox[0]).toMatchObject({ broken: true, due: "2026-12-06" });
+
+    const dismissed = buildInbox(projectsFile({ dismissed: ["alpha/ci:cccccccccccc"] }), review, new Date(NOW));
+    expect(keys(dismissed)).toEqual(["alpha/high"]);
+  });
+
+  it("should say nothing when the latest commit passes or the facts have no commit", () => {
+    const passing = structuredClone(failing);
+    passing.bySlug.alpha.github.ci.conclusion = "success";
+    const unknownCommit = structuredClone(failing);
+    unknownCommit.bySlug.alpha.github.ci.sha = "";
+    expect([...checkFindings(passing), ...checkFindings(unknownCommit)]).toEqual([]);
   });
 });
 
