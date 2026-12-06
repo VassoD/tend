@@ -24,7 +24,10 @@ export function DoneView({ done, names, onUndo }: DoneViewProps): ReactElement {
                 aria-label={`Undo: ${todo.text}`}
                 onClick={() => onUndo(todo.id)}
               />
-              <span className="done-text">{todo.text}</span>
+              <span className="done-text">
+                {todo.text}
+                {todo.doneNote && <span className="done-note">{todo.doneNote}</span>}
+              </span>
               <span className="done-meta">
                 {names.get(todo.project) ?? todo.project}, {ago(todo.doneAt)}
               </span>

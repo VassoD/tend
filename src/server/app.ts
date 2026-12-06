@@ -2,11 +2,12 @@ import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { itemKey } from "../shared/item.js";
-import { type ApiError, addTodoBody, findingBody, setDoneBody, startFixBody } from "../shared/types.js";
+import { type ApiError, addTodoBody, findingBody, sendBackBody, setDoneBody, startFixBody } from "../shared/types.js";
 import { buildBoard, buildInbox } from "./board.js";
 import type { Checker } from "./checker.js";
 import { ForbiddenError, NotFoundError, TendError, ValidationError } from "./errors.js";
 import type { Fixer } from "./fixer.js";
+import { recordMerges } from "./merge-watch.js";
 import type { Store } from "./store.js";
 
 /** Header the page sends on every change. A form on another site cannot set it without a CORS preflight we never answer. */
@@ -125,7 +126,9 @@ export function createApp({ store, checker, fixer, log = () => undefined }: AppD
     return context.json({ data: await fixer.start({ item, projectPath: project.path }) }, 202);
   });
 
-  app.get("/api/fixes/latest", (context) => context.json({ data: fixer.latest() ?? null }));
+  app.get("/api/fixes", (context) => context.json({ data: fixer.list() }));
+
+  app.get("/api/fixes/:id", (context) => context.json({ data: fixer.get(context.req.param("id")) }));
 
   app.get("/api/fixes/:id/diff", async (context) =>
     context.json({ data: { diff: await fixer.diff(context.req.param("id")) } })
@@ -138,6 +141,34 @@ export function createApp({ store, checker, fixer, log = () => undefined }: AppD
   app.post("/api/fixes/:id/discard", async (context) =>
     context.json({ data: await fixer.discard(context.req.param("id")) })
   );
+
+  app.post("/api/fixes/:id/send-back", async (context) => {
+    const { instruction } = await parseBody(context.req.raw, sendBackBody);
+    return context.json({ data: await fixer.sendBack(context.req.param("id"), instruction) }, 202);
+  });
+
+  app.post("/api/fixes/:id/publish", async (context) => {
+    const run = fixer.get(context.req.param("id"));
+    const project = (await store.readProjects()).projects.find((entry) => entry.slug === run.project);
+    if (!project) throw new NotFoundError("That fix's project is not in projects.json.");
+    return context.json({ data: await fixer.publish(run.id, project.path) });
+  });
+
+  app.post("/api/fixes/:id/pull-request", async (context) =>
+    context.json({ data: await fixer.refreshPullRequest(context.req.param("id")) })
+  );
+
+  /** Merging marks the item done right away instead of at the next check. */
+  app.post("/api/fixes/:id/merge", async (context) => {
+    const run = await fixer.merge(context.req.param("id"));
+    await recordMerges({ fixer, store, log });
+    return context.json({ data: fixer.get(run.id) });
+  });
+
+  app.post("/api/fixes/:id/open", async (context) => {
+    await fixer.openInEditor(context.req.param("id"));
+    return context.json({ data: { opened: true } });
+  });
 
   return app;
 }

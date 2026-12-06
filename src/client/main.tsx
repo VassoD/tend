@@ -17,9 +17,9 @@ const queryClient = new QueryClient({
   },
 });
 
-/** The view lives in the address, so showing the fix is going to #fix. */
-function showFix(): void {
-  window.location.hash = "fix";
+/** The view lives in the address, so showing a fix is going to #fix/<id>. */
+function showFix(id?: string): void {
+  window.location.hash = id ? `fix/${id}` : "fix";
 }
 
 const root = document.getElementById("root");

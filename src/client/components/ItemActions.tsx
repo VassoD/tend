@@ -24,10 +24,31 @@ export function ItemActions({
   isConfirmingDelete,
   children,
 }: ItemActionsProps): ReactElement {
-  const main = isPrimary ? "primary" : undefined;
   const fix = useFix().buttonFor(itemKey(item));
+  // While Claude's fix waits for you, looking at it is the next step, not ticking the item off.
+  const fixFirst = isPrimary === true && fix.open !== undefined;
+  const main = isPrimary && !fixFirst ? "primary" : undefined;
+  const fixButton = (
+    <button
+      type="button"
+      className={fixFirst ? "fix-button primary" : "fix-button"}
+      disabled={fix.disabled}
+      title={fix.title}
+      onClick={fix.onClick}
+    >
+      {fix.label}{" "}
+      {fix.open ? (
+        <kbd>f</kbd>
+      ) : (
+        <>
+          <kbd>f</kbd> <kbd>f</kbd>
+        </>
+      )}
+    </button>
+  );
   return (
     <div className="item-actions">
+      {fixFirst && fixButton}
       {item.type === "todo" ? (
         <button
           type="button"
@@ -41,9 +62,7 @@ export function ItemActions({
           {item.finding.kind === "todo-done" ? "Tick the todo" : "Take it on"} <kbd>x</kbd>
         </button>
       )}
-      <button type="button" className="fix-button" disabled={fix.disabled} title={fix.title} onClick={fix.onClick}>
-        {fix.label} <kbd>f</kbd>
-      </button>
+      {!fixFirst && fixButton}
       {children}
       {item.type === "finding" ? (
         <button type="button" onClick={() => actions.dismissFinding.mutate(item.finding.id)}>

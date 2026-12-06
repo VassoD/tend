@@ -34,6 +34,20 @@ export class StorageError extends TendError {
   }
 }
 
+/** The editor command could not be started, so the worktree did not open. */
+export class EditorError extends TendError {
+  constructor(message: string) {
+    super("EDITOR", 500, message);
+  }
+}
+
+/** Pushing the branch or opening the pull request failed, for a reason git or gh gave. */
+export class PublishError extends TendError {
+  constructor(message: string) {
+    super("PUBLISH", 500, message);
+  }
+}
+
 /** The request clashes with what is going on, like starting a second fix while one runs. */
 export class ConflictError extends TendError {
   constructor(message: string) {

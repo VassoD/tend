@@ -72,7 +72,7 @@ ul {
 
 a {
   color: inherit;
-  text-decoration-color: var(--rule);
+  text-decoration-color: var(--pencil);
   text-underline-offset: 3px;
 }
 
@@ -102,7 +102,8 @@ kbd {
   margin: 0 1px;
 }
 
-button {
+button,
+a.button {
   cursor: pointer;
   font: inherit;
   color: inherit;
@@ -110,6 +111,16 @@ button {
   border: 1px solid var(--rule);
   border-radius: 6px;
   padding: 5px 12px;
+}
+
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+a.button:hover {
+  border-color: var(--pencil);
 }
 
 button:disabled {
@@ -285,7 +296,7 @@ button.primary kbd {
 }
 
 /* A model id moves to the next line whole, and only breaks inside if it is wider than the line. */
-.action .token {
+.token {
   display: inline-block;
   max-width: 100%;
 }
@@ -327,16 +338,18 @@ button.primary kbd {
   margin-top: 12px;
 }
 
-/* Marks */
+/* Marks: who holds an item. Round is what tend noticed, the box is yours, the sprout is Claude, the dotted
+   ring waits for you, the tick is done. The same shape means the same thing on every page. */
 
 .mark {
   flex: none;
+  position: relative;
   display: inline-block;
   width: 10px;
   height: 10px;
   padding: 0;
   border: none;
-  border-radius: 0;
+  border-radius: 50%;
 }
 
 .mark.broken {
@@ -345,42 +358,115 @@ button.primary kbd {
 
 .mark.serious {
   background: var(--ink);
-  border-radius: 50%;
 }
 
 .mark.minor {
   border: 1.5px solid var(--pencil);
-  border-radius: 50%;
 }
 
+/* Yours: a box, because it is one. Click it to tick it off. */
 .mark.todo {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+
+.mark.todo.broken-todo {
+  border-color: var(--berry);
+}
+
+button.mark.tick {
+  cursor: pointer;
+}
+
+button.mark.tick:hover:not(:disabled)::after,
+button.mark.tick:focus-visible::after {
+  content: "";
+  position: absolute;
+  left: 3.5px;
+  top: 0.5px;
+  width: 4px;
+  height: 7px;
+  border: solid var(--sage);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.mark.working {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.mark.working svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--sage);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Waiting for you: an ink ring with a dot, the one loud mark. */
+.mark.waiting {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+}
+
+.mark.waiting::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
   border-radius: 50%;
+  background: var(--ink);
+}
+
+.mark.done {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: none;
+}
+
+.mark.done::after {
+  content: "";
+  position: absolute;
+  left: 3.5px;
+  top: 0;
+  width: 4px;
+  height: 8px;
+  border: solid var(--sage);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* A ticked todo on the Done page: the box, with the tick in it. Click it to undo. */
+.mark.todo.done {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--sage);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.mark.todo.done::after {
+  left: 3.5px;
+  top: 0.5px;
+  height: 7px;
+  border-width: 0 1.5px 1.5px 0;
 }
 
 .mark.dated {
   width: 8px;
   height: 8px;
+  border-radius: 0;
   background: var(--amber);
   transform: rotate(45deg);
-}
-
-.mark.done {
-  background: var(--sage);
-  border-color: var(--sage);
-  border-radius: 50%;
-}
-
-button.mark.tick:hover:not(:disabled) {
-  border-color: var(--sage);
-  background: var(--sage-wash);
-}
-
-.mark.todo.done {
-  width: 15px;
-  height: 15px;
 }
 
 /* Rows: in "Then" and in each project of "Everything else" */
@@ -782,10 +868,11 @@ button.mark.tick:hover:not(:disabled) {
   }
 }
 
-/* The track is a real sequence: read, change, check, ready. One line, four stations. */
+
+/* The track is a real sequence: read, change, check, a second look, ready. One line, five stations. */
 .track {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin: 0 0 20px;
 }
 
@@ -836,6 +923,12 @@ button.mark.tick:hover:not(:disabled) {
 .plan-item.done .plan-mark {
   border-color: var(--sage);
   background: var(--sage);
+}
+
+/* Claude moved past it, but a check it names did not pass or did not run. */
+.plan-item.unsure .plan-mark {
+  border-color: var(--pencil);
+  background: none;
 }
 
 .fix-thought {
@@ -1090,8 +1183,19 @@ button.mark.tick:hover:not(:disabled) {
   font: 13px / 1.4 var(--sans);
   color: var(--ink);
   text-decoration: underline;
+  text-decoration-color: var(--pencil);
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration-color: currentColor;
+}
+
+@media (max-width: 700px) {
+  .link-button {
+    min-height: 32px;
+  }
 }
 
 .fix-side {
@@ -1165,6 +1269,384 @@ code {
 .fix-explain {
   margin: -8px 0 20px;
   font-size: 13px;
+}
+
+/* The outcome: under the track once Claude is done. What it did, the other ways, what the others found, your call. */
+
+/* Claude's suggestion and what follows on the left, your call in the margin on the right, as on the brief. */
+.outcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "suggest"
+    "side"
+    "rest";
+  gap: 4px;
+  max-width: 68ch;
+  margin-top: 8px;
+}
+
+.outcome > .suggestion {
+  grid-area: suggest;
+}
+
+.outcome-side {
+  grid-area: side;
+}
+
+.outcome-rest {
+  grid-area: rest;
+}
+
+@media (min-width: 980px) {
+  .outcome {
+    grid-template-columns: minmax(0, 620px) minmax(280px, 1fr);
+    grid-template-areas:
+      "suggest side"
+      "rest side";
+    grid-template-rows: auto 1fr;
+    column-gap: 40px;
+    max-width: none;
+  }
+
+  .outcome-side {
+    align-self: start;
+    position: sticky;
+    top: 20px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+  }
+
+  /* In the narrow margin, Claude's questions read as notes, so the buttons stay in view. */
+  .outcome-side .questions {
+    font: 14px / 1.45 var(--sans);
+  }
+
+  .outcome-side .questions li {
+    align-items: start;
+  }
+
+  .outcome-side .questions .mark {
+    margin-top: 4px;
+  }
+
+  .outcome-side .decision {
+    margin-top: 18px;
+  }
+}
+
+.outcome > * {
+  min-width: 0;
+}
+
+.sent-back-line {
+  max-width: 68ch;
+  margin: 12px 0 8px;
+  color: var(--pencil);
+  font: 1rem / 1.5 var(--serif);
+}
+
+.sent-back-line strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.restore-suggestion {
+  justify-self: start;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.suggestion {
+  display: grid;
+  gap: 6px;
+  padding: 18px 0 4px;
+}
+
+.suggestion-label {
+  margin: 0;
+  color: var(--pencil);
+  font: 14px / 1.4 var(--sans);
+}
+
+.suggestion-pick {
+  margin: 0;
+  font: 600 1.6rem / 1.25 var(--serif);
+}
+
+.suggestion-pick code {
+  font-size: 0.8em;
+}
+
+.suggestion-why {
+  margin: 0;
+  font: 1.08rem / 1.55 var(--serif);
+}
+
+.suggestion-review {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  margin-top: 12px;
+}
+
+.suggestion-review .mark {
+  margin-top: 6px;
+}
+
+.suggestion-review p {
+  margin: 0;
+}
+
+.suggestion-review strong {
+  font-weight: 600;
+}
+
+.decision-next {
+  margin: 0;
+}
+
+.outcome-section {
+  margin-top: 30px;
+}
+
+.outcome-summary {
+  margin: 0;
+  font: 1.05rem / 1.55 var(--serif);
+}
+
+.other-report.found {
+  margin-top: 12px;
+}
+
+.other-ways ul {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.other-ways li {
+  padding-left: 14px;
+  border-left: 2px solid var(--rule);
+}
+
+.other-ways p {
+  margin: 0;
+  font: 1.05rem / 1.55 var(--serif);
+}
+
+.other-ways .other-way-why {
+  font-size: 0.98rem;
+}
+
+.other-ways .other-way-why::first-letter {
+  text-transform: uppercase;
+}
+
+.other-ways .other-way-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-top: 2px;
+  font: 13px / 1.4 var(--sans);
+}
+
+.others {
+  display: grid;
+  gap: 12px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.others > li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+}
+
+.others .mark {
+  margin-top: 6px;
+}
+
+.others p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.others strong {
+  font-weight: 600;
+}
+
+.check-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 6px;
+}
+
+.check-dots .mark {
+  margin-top: 0;
+}
+
+.concerns {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.concerns li {
+  padding: 1px 0;
+}
+
+/* Every fold opens the same way: the group chevron, turning. */
+.other-report summary,
+.history summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  width: fit-content;
+  list-style: none;
+}
+
+.other-report summary::-webkit-details-marker,
+.history summary::-webkit-details-marker {
+  display: none;
+}
+
+.other-report summary::before,
+.history summary::before {
+  content: "";
+  flex: none;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid var(--pencil);
+  transition: transform 120ms ease-out;
+}
+
+.other-report[open] > summary::before,
+.history[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.other-report summary {
+  font-size: 13px;
+}
+
+.other-report .step-note {
+  margin-top: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--rule);
+  font-style: normal;
+  color: var(--ink);
+}
+
+.md-heading {
+  font-weight: 600;
+}
+
+.decision {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+  padding: 16px 18px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+
+.decision .section-title {
+  margin: 0;
+}
+
+.decision .fix-actions {
+  margin-top: 4px;
+}
+
+.questions {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font: 1.05rem / 1.55 var(--serif);
+}
+
+.questions li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.send-back {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.send-back-label {
+  color: var(--pencil);
+  font-size: 14px;
+}
+
+.send-back textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--pencil);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem / 1.5 var(--serif);
+  resize: vertical;
+}
+
+.decision .fix-explain {
+  margin: 0;
+}
+
+.decision .fix-explain code {
+  white-space: nowrap;
+}
+
+.outcome-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 10px;
+}
+
+.outcome-files p {
+  margin: 0 6px 0 0;
+}
+
+.history {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.history summary {
+  font: 600 1.15rem / 1.3 var(--serif);
+}
+
+.history-meta {
+  font: 14px / 1.3 var(--sans);
+}
+
+.history-body {
+  display: grid;
+  gap: 20px;
+  margin-top: 16px;
+}
+
+.outcome-facts {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 /* Projects */
@@ -1305,6 +1787,25 @@ code {
   flex: 1;
 }
 
+/* Asking once before something that cannot be undone. Ink, because sage means done and berry means broken. */
+.confirm {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.done-note {
+  display: block;
+  color: var(--pencil);
+  font-size: 0.92em;
+}
+
 .done-meta {
   color: var(--pencil);
   font-size: 13px;
@@ -1343,6 +1844,7 @@ code {
   }
 
   .note-heading,
+  .waiting-for-you,
   .first {
     order: 1;
   }
@@ -1386,7 +1888,7 @@ code {
   }
 
   .track {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .project-line {
@@ -1419,6 +1921,7 @@ code {
   .station.current .station-mark,
   .plan-item.current .plan-mark,
   .gardener *,
+  .mark.working,
   .step-mark.running {
     animation: none;
   }
@@ -1426,4 +1929,208 @@ code {
   .group-chevron {
     transition: none;
   }
+}
+
+/* Your fixes: the list above the fix page when there is more than one */
+
+.fix-list {
+  display: grid;
+  gap: 14px;
+  max-width: 1000px;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.fix-group .section-title {
+  font-size: 1rem;
+  margin-bottom: 4px;
+}
+
+.fix-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fix-group.group .fix-rows {
+  margin: 4px 0 0;
+}
+
+.fix-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.fix-row:hover {
+  background: var(--sheet);
+}
+
+.fix-row.on {
+  background: var(--sheet);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.fix-row .mark {
+  align-self: start;
+  margin-top: 6px;
+}
+
+.fix-row-action {
+  line-height: 1.4;
+}
+
+.fix-row-where {
+  color: var(--pencil);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .fix-row {
+    grid-template-columns: 14px minmax(0, 1fr);
+  }
+
+  .fix-row-where {
+    grid-column: 2;
+    white-space: normal;
+  }
+}
+
+/* The Brief says when Claude's fix for the first item waits for you. */
+.first .state.fix-state {
+  margin-top: -4px;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+/* Once Claude is done, its pick is the page's large sentence; the task steps back. */
+.fix-page.ready .fix-action,
+.fix-page.kept .fix-action {
+  font-size: 1.7rem;
+}
+
+.questions-block {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.questions p {
+  margin: 0;
+}
+
+.questions .link-button {
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .other-report summary::before,
+  .history summary::before {
+    transition: none;
+  }
+}
+
+/* Code in a sentence moves to the next line whole, like a model id, and only breaks inside if it is wider than the line. */
+p code,
+li code {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.3;
+}
+
+/* Waiting for you: Claude's fixes at the top of the handover, before the first action. */
+.waiting-for-you {
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.waiting-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: center;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.waiting-link .row-action,
+.waiting-link .row-meta {
+  grid-column: 1;
+}
+
+.waiting-link .waiting-open {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.waiting-link:hover .waiting-open {
+  border-color: var(--pencil);
+}
+
+.waiting-row .row-meta {
+  color: var(--ink);
+}
+
+span.button {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 5px 12px;
+}
+
+.waiting-open {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .waiting-link .waiting-open {
+    display: none;
+  }
+}
+
+.back-line {
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+/* Ticked off, with Undo, for a few seconds at the bottom of the window. */
+.undo-line {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 8px 8px 16px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  transform: translateX(-50%);
+}
+
+.undo-text {
+  display: inline-block;
+  max-width: 34ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.undo-line button {
+  flex: none;
+  border-color: var(--paper);
+  color: var(--paper);
 }

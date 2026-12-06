@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import type { View } from "@/client/App";
 import { useFix } from "@/client/hooks/FixContext";
-import { isWorking } from "@/client/hooks/useFix";
 import { ago, longDate } from "@/client/lib/format";
+import { isWorkingFix } from "@/shared/fix-state";
 import type { Board } from "@/shared/types";
 
 interface MastheadProps {
@@ -19,8 +19,9 @@ const VIEWS: { key: View; label: string; shortcut: string }[] = [
 ];
 
 export function Masthead({ board, view, onView, onCheck }: MastheadProps): ReactElement {
-  const { latest } = useFix();
-  const views = latest ? [...VIEWS, { key: "fix" as const, label: "Fix", shortcut: "" }] : VIEWS;
+  const { runs } = useFix();
+  const views = runs.length > 0 ? [...VIEWS, { key: "fix" as const, label: "Fixes", shortcut: "" }] : VIEWS;
+  const anyWorking = runs.some(isWorkingFix);
   return (
     <header className="masthead">
       <p className="wordmark">tend</p>
@@ -30,7 +31,7 @@ export function Masthead({ board, view, onView, onCheck }: MastheadProps): React
           <button
             key={tab.key}
             type="button"
-            className={`view${tab.key === view ? " on" : ""}${tab.key === "fix" && isWorking(latest) ? " working" : ""}`}
+            className={`view${tab.key === view ? " on" : ""}${tab.key === "fix" && anyWorking ? " working" : ""}`}
             aria-current={tab.key === view ? "page" : undefined}
             onClick={() => onView(tab.key)}
           >

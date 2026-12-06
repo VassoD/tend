@@ -1,26 +1,44 @@
 import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useState } from "react";
-import type { FixRun } from "@/shared/types";
-import { type FixActions, isOpenFix, isWorking, useFixActions, useLatestFix } from "./useFix";
+import { isOpenFix, isWorkingFix, MAX_WORKING_FIXES } from "@/shared/fix-state";
+import type { FixSummary } from "@/shared/types";
+import { type FixActions, useFixActions, useFixes } from "./useFix";
+
+interface FixButton {
+  label: string;
+  /** The fix this item already has, which the button opens. */
+  open?: FixSummary;
+  disabled: boolean;
+  title?: string;
+  onClick: () => void;
+}
 
 interface FixState {
-  latest: FixRun | null | undefined;
+  /** Every fix, newest first. */
+  runs: FixSummary[];
   actions: FixActions;
   /** Starts a fix for an item and shows it. */
   fix: (itemKey: string) => void;
-  /** Shows the fix view. */
-  show: () => void;
+  /** Shows one fix, or the Fix page when no id is given. */
+  show: (id?: string) => void;
   /** The f key: the first press asks, the second starts, so a stray key never starts a run. */
   press: (itemKey: string) => void;
   /** What the Fix button should say and do for one item. */
-  buttonFor: (itemKey: string) => { label: string; disabled: boolean; title?: string; onClick: () => void };
+  buttonFor: (itemKey: string) => FixButton;
 }
 
 const ARMED_MS = 4000;
+const SEE_THE_FIX = "See the fix";
 
 const FixContext = createContext<FixState | undefined>(undefined);
 
-export function FixProvider({ onShow, children }: { onShow: () => void; children: ReactNode }): ReactElement {
-  const latest = useLatestFix().data;
+export function FixProvider({
+  onShow,
+  children,
+}: {
+  onShow: (id?: string) => void;
+  children: ReactNode;
+}): ReactElement {
+  const runs = useFixes().data ?? [];
   const actions = useFixActions();
 
   const [armed, setArmed] = useState<string>();
@@ -33,13 +51,18 @@ export function FixProvider({ onShow, children }: { onShow: () => void; children
 
   const fix = (itemKey: string): void => {
     setArmed(undefined);
-    actions.start.mutate(itemKey, { onSuccess: onShow });
+    actions.start.mutate(itemKey, { onSuccess: (run) => onShow(run.id) });
   };
-  const buttonFor = (itemKey: string): ReturnType<FixState["buttonFor"]> => {
-    if (isOpenFix(latest) && latest.itemKey === itemKey)
-      return { label: "See the fix", disabled: false, onClick: onShow };
-    if (isWorking(latest)) {
-      return { label: "Fix it", disabled: true, title: "Claude is busy with another fix.", onClick: () => undefined };
+  const buttonFor = (itemKey: string): FixButton => {
+    const open = runs.find((run) => run.itemKey === itemKey && isOpenFix(run));
+    if (open) return { label: SEE_THE_FIX, open, disabled: false, onClick: () => onShow(open.id) };
+    if (runs.filter(isWorkingFix).length >= MAX_WORKING_FIXES) {
+      return {
+        label: "Fix it",
+        disabled: true,
+        title: `Claude is already working on ${MAX_WORKING_FIXES} fixes. Wait for one to finish.`,
+        onClick: () => undefined,
+      };
     }
     const label = armed === itemKey ? "Press again to start" : "Fix it";
     return { label, disabled: actions.start.isPending, onClick: () => fix(itemKey) };
@@ -47,14 +70,12 @@ export function FixProvider({ onShow, children }: { onShow: () => void; children
   const press = (itemKey: string): void => {
     const button = buttonFor(itemKey);
     if (button.disabled) return;
-    if (button.label === "See the fix" || armed === itemKey) button.onClick();
+    if (button.label === SEE_THE_FIX || armed === itemKey) button.onClick();
     else setArmed(itemKey);
   };
 
   return (
-    <FixContext.Provider value={{ latest, actions, fix, show: onShow, press, buttonFor }}>
-      {children}
-    </FixContext.Provider>
+    <FixContext.Provider value={{ runs, actions, fix, show: onShow, press, buttonFor }}>{children}</FixContext.Provider>
   );
 }
 

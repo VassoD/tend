@@ -68,6 +68,22 @@ describe("Store", () => {
     expect(todos[0]?.done).toBe(true);
   });
 
+  it("should close a merged finding as a done todo with a note, once", async () => {
+    await data.write("review.json", {
+      findings: [finding({ id: "alpha/model:gpt-4", project: "alpha", suggestedTodo: "Move off gpt-4" })],
+    });
+    await store.completeItem("alpha/model:gpt-4", "Merged: fix: move off gpt-4 (#3)");
+    await store.completeItem("alpha/model:gpt-4", "Merged: fix: move off gpt-4 (#3)");
+    const todos = (await store.readProjects()).todos;
+    expect(todos).toHaveLength(1);
+    expect(todos[0]).toMatchObject({
+      text: "Move off gpt-4",
+      fromFinding: "alpha/model:gpt-4",
+      done: true,
+      doneNote: "Merged: fix: move off gpt-4 (#3)",
+    });
+  });
+
   it("should record a dismissal once", async () => {
     await store.dismissFinding("alpha/x");
     await store.dismissFinding("alpha/x");

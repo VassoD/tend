@@ -25,6 +25,8 @@ export const todoSchema = z.object({
   fromFinding: z.string().optional(),
   /** The day it must be done by, if it has one. */
   due: day.optional().catch(undefined),
+  /** How it got done, when tend closed it: "Merged: fix: replace the retired Sonnet (#12)". */
+  doneNote: z.string().optional(),
 });
 
 /** data/projects.json: yours. Only the server writes it, never the review. */
@@ -207,6 +209,7 @@ export interface FixPlanItem {
 export const FIX_STATUSES = [
   "preparing",
   "running",
+  "reviewing",
   "ready",
   "failed",
   "stopped",
@@ -220,6 +223,58 @@ export interface FixFile {
   path: string;
   added: number;
   removed: number;
+}
+
+/** A check Claude ran or could not run, as it reported it: "Typecheck | passed | clean". */
+export interface FixCheck {
+  name: string;
+  result: "passed" | "failed" | "not run";
+  note?: string;
+}
+
+/** Another way the fix could have been done, and why it was not, or when it would be better. */
+export interface FixAlternative {
+  option: string;
+  why?: string;
+}
+
+/** A helper Claude sent to look something up, and what it reported back. */
+export interface FixHelper {
+  id: string;
+  task: string;
+  report?: string;
+  /** Later questions Claude sent the same helper; their answers join the report. */
+  followUpIds?: string[];
+}
+
+/** The second look: a separate Claude that reads only the diff, not the reasoning behind it. */
+export interface FixReview {
+  status: "running" | "done" | "failed";
+  /** One sentence: would it keep the change as it is, and why. */
+  verdict?: string;
+  concerns: string[];
+  /** A simpler or cheaper way it thinks would do the job. */
+  alternatives?: FixAlternative[];
+  /** What it would tell the author to fix first, ready to send back. */
+  instruction?: string;
+  model?: string;
+  costUsd?: number;
+  error?: string;
+}
+
+/** The pull request for a kept fix, as GitHub last reported it. */
+export interface FixPullRequest {
+  url: string;
+  number?: number;
+  title?: string;
+  state?: "open" | "merged" | "closed";
+  /** Whether GitHub would merge it now, as of the last look. */
+  mergeState?: "clean" | "blocked" | "behind" | "conflicts" | "failing" | "draft" | "unknown";
+  /** The branch it merges into. */
+  base?: string;
+  mergedAt?: string;
+  /** tend marked the item done after the merge. */
+  itemDone?: boolean;
 }
 
 /** One attempt by Claude to fix one item, in its own git worktree and branch. */
@@ -238,12 +293,35 @@ export interface FixRun {
   files: FixFile[];
   /** Claude's closing words: what it changed and how it checked. */
   summary?: string;
+  /** The way Claude picked, and why. */
+  choice?: string;
+  /** The ways Claude weighed and did not pick. */
+  alternatives?: FixAlternative[];
+  /** What Claude or its helpers learned that the change depends on. */
+  found?: string[];
+  checks?: FixCheck[];
+  /** Questions Claude thinks you should decide before keeping it. */
+  questions?: string[];
+  helpers?: FixHelper[];
+  review?: FixReview;
+  /** Claude Code's session, so a fix can be sent back to the same conversation. */
+  sessionId?: string;
+  /** What you asked for each time you sent it back, oldest first. */
+  sentBack?: string[];
+  /** The pull request opened for the kept branch. */
+  pullRequest?: FixPullRequest;
   commitMessage?: string;
   costUsd?: number;
   turns?: number;
   error?: string;
 }
 
+/** A fix as the list on the Fix page needs it: everything but the step log and the long findings. */
+export type FixSummary = Omit<FixRun, "steps" | "plan" | "helpers" | "found">;
+
 export const startFixBody = z.object({
   itemKey: z.string().regex(/^(t-[a-f0-9]{8}|[a-z0-9-]{1,60}\/[a-z0-9:._-]{1,120})$/),
 });
+
+export const SEND_BACK_MAX_CHARS = 2000;
+export const sendBackBody = z.object({ instruction: z.string().trim().min(1).max(SEND_BACK_MAX_CHARS) });

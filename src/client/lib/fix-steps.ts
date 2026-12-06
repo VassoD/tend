@@ -1,6 +1,6 @@
 import type { FixRun, FixStep } from "@/shared/types";
 
-export type Stage = "preparing" | "reading" | "changing" | "checking" | "ready" | "stopped";
+export type Stage = "preparing" | "reading" | "changing" | "checking" | "reviewing" | "ready" | "stopped";
 
 /** A line of "What Claude did": one step, or several alike in a row. */
 export interface StepRow {
@@ -85,6 +85,7 @@ export function groupSteps(steps: FixStep[]): StepRow[] {
 /** Where Claude is: it reads first, then changes files, then runs the project's checks. */
 export function stageOf(run: FixRun): Stage {
   if (run.status === "preparing") return "preparing";
+  if (run.status === "reviewing") return "reviewing";
   if (["failed", "stopped", "interrupted"].includes(run.status)) return "stopped";
   if (run.status !== "running") return "ready";
   const firstChange = run.steps.findIndex((step) => step.kind === "change");

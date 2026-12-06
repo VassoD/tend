@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { itemMark, type Mark } from "@/client/lib/describe";
+import { itemMark } from "@/client/lib/describe";
 import { ago, plural } from "@/client/lib/format";
 import type { InboxItem, ProjectRow } from "@/shared/types";
 
@@ -49,15 +49,18 @@ function ciText(project: ProjectRow): { text: string; tone: string; url?: string
     : { text: `CI ${ci.conclusion}`, tone: "broken", ...(ci.url ? { url: ci.url } : {}) };
 }
 
-/** The project's worst item, with the same marks as the brief. Nothing on the plate is "done". */
-function health(project: ProjectRow, items: InboxItem[]): Mark | "done" {
+/** The worst thing tend noticed in the project, with the brief's marks; only your own todos left is "yours". */
+type Health = "broken" | "serious" | "minor" | "yours" | "done";
+
+function health(project: ProjectRow, items: InboxItem[]): Health {
   if (project.facts?.error) return "broken";
-  const marks = new Set(items.filter((item) => item.project === project.slug).map(itemMark));
-  for (const mark of ["broken", "serious", "minor", "todo"] as const) if (marks.has(mark)) return mark;
-  return "done";
+  const mine = items.filter((item) => item.project === project.slug);
+  const marks = new Set(mine.map(itemMark));
+  for (const mark of ["broken", "serious", "minor"] as const) if (marks.has(mark)) return mark;
+  return mine.length > 0 ? "yours" : "done";
 }
 
-const HEALTH_ORDER: (Mark | "done")[] = ["broken", "serious", "minor", "todo", "done"];
+const HEALTH_ORDER: Health[] = ["broken", "serious", "minor", "yours", "done"];
 
 function advisoryText(critical: number, high: number): string {
   const parts = [critical ? `${critical} critical` : "", high ? `${high} high` : ""].filter(Boolean);

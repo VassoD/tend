@@ -7,7 +7,11 @@ export { itemAction, itemEvidence, itemKey, itemWhy } from "@/shared/item";
 const STALE_NOTE_DAYS = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type Mark = "broken" | "serious" | "minor" | "todo";
+/**
+ * Who holds an item, as one small shape. Round marks are what tend noticed, the square is yours to tick,
+ * the sprout is Claude at work, the dotted ring waits for you, the tick is done.
+ */
+export type Mark = "broken" | "serious" | "minor" | "todo" | "working" | "waiting" | "done";
 
 /**
  * The state of an item in a few words, without blame: "Broken since 30 Nov",
@@ -21,19 +25,22 @@ export function itemState(item: InboxItem, now = Date.now()): string | undefined
   return days >= STALE_NOTE_DAYS ? `Noted ${ago(item.todo.createdAt, now)}` : undefined;
 }
 
-/** The mark's shape: broken, serious, a smaller finding, or your own todo. */
+/** The mark's shape: your todo is always a box to tick; what tend noticed is round, berry when broken. */
 export function itemMark(item: InboxItem): Mark {
+  if (item.type === "todo") return "todo";
   if (item.broken) return "broken";
   if (findingOf(item)?.severity === "high") return "serious";
-  if (item.type === "finding") return "minor";
-  return "todo";
+  return "minor";
 }
 
 export const MARK_MEANING: Record<Mark, string> = {
-  broken: "Broken",
-  serious: "Serious",
-  minor: "Worth a look",
-  todo: "Your todo",
+  broken: "tend noticed it: broken",
+  serious: "tend noticed it: serious",
+  minor: "tend noticed it: worth a look",
+  todo: "Your todo: click to tick it off",
+  working: "Claude is working on it",
+  waiting: "Claude's fix is waiting for you",
+  done: "Done",
 };
 
 /** Names like model ids and package versions: they should never break across lines. */

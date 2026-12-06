@@ -178,7 +178,40 @@ export class Store {
       if (!todo) throw new NotFoundError("That todo no longer exists.");
       todo.done = done;
       if (done) todo.doneAt = new Date().toISOString();
-      else delete todo.doneAt;
+      else {
+        delete todo.doneAt;
+        delete todo.doneNote;
+      }
+      return todo;
+    });
+  }
+
+  /**
+   * Marks an item done with a note on how: a todo is ticked, a finding becomes a done todo.
+   * Calling it again only updates the note.
+   */
+  async completeItem(itemKey: string, note: string): Promise<Todo> {
+    const finding = TODO_ID_PATTERN.test(itemKey)
+      ? undefined
+      : (await this.readReview()).findings.find((candidate) => candidate.id === itemKey);
+    return this.update((data) => {
+      const now = new Date().toISOString();
+      let todo = data.todos.find((candidate) => candidate.id === itemKey || candidate.fromFinding === itemKey);
+      if (!todo) {
+        if (!finding) throw new NotFoundError("That item is not on your list any more.");
+        todo = {
+          id: `t-${randomBytes(4).toString("hex")}`,
+          project: finding.project,
+          text: finding.suggestedTodo ?? finding.title,
+          done: false,
+          createdAt: now,
+          fromFinding: finding.id,
+        };
+        data.todos.push(todo);
+      }
+      if (!todo.done) todo.doneAt = now;
+      todo.done = true;
+      todo.doneNote = note;
       return todo;
     });
   }

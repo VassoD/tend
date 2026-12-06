@@ -75,3 +75,18 @@ export function shortDay(day: string): string {
 export function plural(count: number, word: string, many = `${word}s`): string {
   return `${count} ${count === 1 ? word : many}`;
 }
+
+const SECOND_MS = 1000;
+const MINUTE_S = 60;
+
+/** Time on a running clock: "3:18". */
+/** "3 min" or "45 s": how long something took, so it does not read as a time of day. */
+export function duration(fromIso: string, toMs: number): string {
+  const seconds = Math.max(0, Math.round((toMs - new Date(fromIso).getTime()) / SECOND_MS));
+  return seconds < MINUTE_S ? `${seconds} s` : `${Math.round(seconds / MINUTE_S)} min`;
+}
+
+export function clock(fromIso: string, toMs: number): string {
+  const seconds = Math.max(0, Math.round((toMs - new Date(fromIso).getTime()) / SECOND_MS));
+  return `${Math.floor(seconds / MINUTE_S)}:${String(seconds % MINUTE_S).padStart(2, "0")}`;
+}

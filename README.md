@@ -38,12 +38,18 @@ Schedule it with launchd (daily at 9:15) so it runs without you.
 - Claude works in its own git worktree, on a new `fix/...` branch from the default branch. Your checkout is never touched.
 - It runs `claude -p --output-format stream-json` with only Read, Edit, Write, Glob, Grep, Bash, WebSearch, Skill and Task, and no MCP servers (`--tools`, `--strict-mcp-config`). Bash is limited to the project's tests, lint, typecheck and read-only git. It cannot install packages, commit, push, delete files or use curl. Anything else is refused and shown as "Not allowed".
 - Claude writes its plan first, and the page ticks it off as it goes, with tend's gardener walking from Reading to Ready.
-- When it is done you read the summary and the diff. "Keep it" commits on the branch and removes the worktree, nothing is pushed. "Throw it away" removes both.
-- One fix at a time, stopped after 20 minutes. Your Claude Code settings and hooks apply.
+- When Claude finishes, a second Claude reads only the diff and says whether it would keep it, with up to three concerns. It can read and look things up but not edit.
+- Before it edits, Claude weighs two or three ways to do the fix and reports the one it chose and the others. The page then shows what Claude did and why, the other ways (each with "Try this instead"), a sentence each from its helpers, the checks and the second look, and your call. "Keep Claude's change" commits on the branch (with any edits you made in your editor) and removes the worktree, nothing is pushed. "Send to Claude" gives your note to the same Claude session in the same worktree, then the second look runs again. "Throw it away" removes the worktree and the branch. Once kept, "Push and open a pull request" pushes the branch and opens a pull request with `gh` (summary, why, other ways, checks, review notes and open questions as its description, no AI trailer). Once it is open, "Merge it" (with one confirmation) merges it on GitHub with the method the repo allows, squash first, deletes the branch there, and marks the item done at once; the panel says first whether GitHub would merge it now (blocked, behind, failing checks, conflicts, draft). Every 5 minutes tend asks GitHub about the pull requests it opened; when one is merged, the item is marked done with "Merged: <pull request title> (#n)" as its note on the Done page. "Open in editor" opens the worktree.
+- Up to three fixes work at once, one per item, each in its own worktree with its own Claude process. A fix stops after 20 minutes (the second look after 10). Your Claude Code settings and hooks apply.
+- With more than one fix, the Fixes page lists them: waiting for you (ready, kept or with an open pull request, stopped), the ones Claude is working on, and the earlier ones (thrown away, merged) folded away. Each fix has its own address, `#fix/<id>`, so the back button and bookmarks work. "See the fix" on the Brief opens that item's own fix.
+- The Brief opens with "Waiting for you": every fix that needs your call, above the first action. An item Claude is working on shows a sage sprout. Ticking a todo off shows "Ticked off: … Undo" for 6 seconds.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TEND_FIX_MODEL` | `opus` | the model Claude Code uses for fixes |
+| `TEND_REVIEW_MODEL` | same as `TEND_FIX_MODEL` | the model for the second look |
+| `TEND_EDITOR` | `code` | the command that opens a folder in your editor (`cursor`, `zed`, ...) |
+| `TEND_GH` | The GitHub CLI used to open pull requests and see when they are merged. Default `gh`. |
 | `TEND_CLAUDE` | `claude` | the Claude Code command |
 | `TEND_WORKTREES` | `~/.local/share/tend/worktrees` | where the worktrees live |
 

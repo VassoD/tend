@@ -2,19 +2,21 @@
 
 ## Product and audience
 
-A local page that tells one developer, each morning, what to do first across all her projects and why, so nothing gets forgotten. She has many projects at once, forgets what is out of sight, and opens the page once a day with a lot on her mind. In the first five seconds she needs the first action, the reason, and whether anything is broken. The data is thin: a few findings, a dozen todos, two or three dates.
+A local page that tells one developer, each morning, what to do first across all her projects and why, so nothing gets forgotten. She has many projects at once, forgets what is out of sight, and opens the page once a day with a lot on her mind. She hands some items to Claude and comes back to decide on its fixes. In the first five seconds she needs what waits for her, the first action and its reason, and whether anything is broken. The data is thin: a few findings, a dozen todos, two or three dates, at most three fixes at once.
 
-## Direction: Handover
+## Direction: One handover
 
-The brief reads like a shift handover note from yesterday-you and the review agent to today-you. This comes from nursing handovers: say first where to focus, say plainly what is unfinished, list what to watch. It also borrows Axios's "why it matters".
+The brief reads like a shift handover note from yesterday-you, the review agent and Claude to today-you. This comes from nursing handovers (say first where to focus, plainly what is unfinished, what to watch) and from air traffic flight strips, where who holds a strip is always visible. Every item, on every page, is one item passing between hands: tend noticed it, it became yours, Claude took it, it waits for you, it is done.
 
 - **Note (left):**
   - "Handover, since Thursday evening".
-  - The **first action** as one large serif sentence, with its state ("Broken since 30 Nov, Inteply") above it and "Why it matters." under it.
+  - **Waiting for you:** Claude's fixes that need your call (ready, kept but not pushed, a pull request not merged), each with "See Claude's fix". Their items leave the lists below, so nothing shows twice.
+  - The **first action** as one large serif sentence, with its state ("Broken since 30 Nov, Inteply") above it and "Why it matters." under it. When Claude works on it, a second line says so, with the sprout.
   - **Then:** the next four items.
   - **While you were away:** one sentence.
   - **Everything else:** folded by project.
 - **Margin (right, after one vertical rule):** "Write it down" (quick capture) and "Watch for" (dates ahead). On narrow screens the margin moves to just after "Then".
+- **Fixes tab:** the list of every fix ("Waiting for you", "Claude is working on", "Earlier" folded). Each fix has its own page, `#fix/<id>`, with "All fixes (n)" above it.
 - **Projects:** worst first. Each project gets a 21-day strip of commit cells, like a status page's uptime bars, plus its facts.
 
 Ranking lives in `src/server/board.ts`:
@@ -30,44 +32,60 @@ A todo made from a finding keeps that finding's urgency and date.
 | Role | Light | Dark |
 | --- | --- | --- |
 | Paper | #F6F6F3 | #121412 |
-| Sheet (open rows, inputs) | #FDFDFB | #191B19 |
+| Sheet (open rows, panels) | #FDFDFB | #191B19 |
 | Ink | #1C1E1B | #E6E8E3 |
 | Pencil (secondary text) | #6B706B | #9AA09B |
 | Rule | #DCDDD7 | #2E332F |
 | Berry: broken | #9E2F4E | #D9607F |
 | Amber: a date ahead | #B7791F | #E0A84A |
-| Sage: done, commits | #5C7A62 | #7DAF84 |
+| Sage: done, commits, Claude at work | #5C7A62 | #7DAF84 |
 
 - **The note** (first action, why, section titles, the away sentence): Iowan Old Style, then Charter and Georgia as fallbacks. **Controls and lists:** system-ui. Figures use tabular numbers.
-- **Headline:** 2.4rem (1.9rem on phones). Model ids and versions wrap whole, never inside.
+- **Headline:** 2.4rem (1.9rem on phones). On a finished fix the task drops to 1.7rem, so Claude's pick is the one large sentence. Model ids, versions and code wrap whole, never inside.
 - **Layout:** the note is at most 66ch wide; the margin is 300px, with a 56px gap.
 
-## Marks
+## Marks: who holds it
 
-The same shape means the same thing everywhere (brief, projects):
+One shape per holder, the same on every page, each with a hover label:
 
-- **Berry square:** broken.
-- **Ink dot:** serious.
-- **Pencil ring:** worth a look.
-- **Ink circle:** your todo; click it to tick it.
+- **Box:** your todo. Click it to tick it off; a sage tick shows on hover. Berry outline when it is broken. Every tick (box, Done or `x`) shows "Ticked off: … Undo" at the bottom for 6 seconds.
+- **Round:** tend noticed it. Pencil ring: worth a look. Ink dot: serious. Berry dot: broken.
+- **Sage sprout, breathing:** Claude is working on it (also while the second look reads).
+- **Ink ring with a dot:** Claude's fix waits for you. The one loud mark.
+- **Sage tick:** done (a check that passed, a merged fix).
 - **Amber diamond:** a date ahead.
-- **Sage dot:** done, or nothing on the plate.
+
+On the fix page, "What Claude did" shows one mark for all checks, the worst one.
 
 ## The fix page
 
 Watching Claude work should feel like looking over a gardener's shoulder, not watching a log scroll.
 
 - **The gardener:** tend's own character (not anyone's mascot), drawn in ink with a sage smock. It stands over the station Claude has reached and walks to the next: a book while reading, a trowel while changing, a watering can while checking, a wave and a grown sprout when ready, arms down when stopped. It bobs gently while working; no motion when reduced motion is set.
-- **Track:** Reading, Changing, Checking, Ready for you. The stage comes from the steps, so it is honest: an edit after the checks goes back to Changing.
+- **Track:** Reading, Changing, Checking, Second look, Ready for you. The stage comes from the steps, so it is honest: an edit after the checks goes back to Changing. During the second look the gardener reads again and Stop becomes "Skip the second look".
 - **Claude's plan:** Claude writes `PLAN:` lines first and `NOW: n` as it moves on; tend shows them as a checklist beside the track (sage dot done, breathing ring now, pencil ring next).
 - **Live line and thought:** the last thing Claude did with a clock, and under it Claude's latest words in serif italic with a sage rule.
 - **Steps:** plain words. Alike steps in a row share a line ("Read 4 pages on platform.claude.com", "Typecheck (3 times)"); the raw command sits under it in small code. Long notes fold to their opening with "Show all". A refused tool shows a berry mark and "Not allowed".
 - **Files** appear as soon as Claude edits them ("being changed"), with counts once it finishes. Folder in small pencil above the file name.
-- **Ready:** "What Claude says", then Keep it, Show the changes, Throw it away. A diff up to 80 changed lines opens by itself.
+- **Helpers:** a helper's own words never become notes in the steps; its answer is kept whole as its report.
+
+### Ready: one page that finishes
+
+The page never changes shape: the track and the gardener stay, the gardener waves next to a grown sprout at Ready for you, and the outcome appears under the track. The goal is Claude's output plus the other ways it weighed, so you choose rather than approve. Code lives in your editor.
+
+- **Claude suggests** first, on the left: the pick in large serif (from `CHOSE: option | why`), its reason under it, then the second look's verdict and concerns.
+- **Your call on Claude's change** sits in a sheet panel in the right margin, sticky while you read (after the suggestion on phones), so it never reads as part of the second opinion. It holds Claude's `OPEN:` questions (each with "Answer it in your note"), the note to Claude (kept per fix while you look at other fixes), then the buttons. "Send to Claude" leads once there is a note or the second look asks for a change, otherwise "Keep Claude's change" leads. "Throw it away" asks once. Every label says whose change or whose note it is.
+- **Other ways:** each `ALTERNATIVE:` from Claude, then from the second look, with a pencil rule on the left, why in pencil on its own line, who suggested it, and "Try this instead", which puts it in the send-back box for you to edit and send.
+- **After keeping:** the same panel says "Kept on its own branch" with one button, "Push and open a pull request". Then "Pull request #n is open" with what GitHub says about merging, "Merge it" (asks once: "Merge pull request #n into main?") and "Open it on GitHub", then "Pull request #n is merged" once tend sees the merge and marks the item done. The track's last stop follows: Kept, Pull request open, Merged. Done items closed this way show their note ("Merged: <title> (#n)") under the text.
+- **What Claude did:** its summary, a sentence each for the helpers and the checks, "What it learned on the way" folded, the files line with Open in editor and Show the changes here. "Step by step" folds at the end.
+- **The second look** is a separate Claude run on the staged diff, your send-back notes and the reported checks, never the fixer's reasoning, so it is not talked into agreeing. It may not claim the code builds or passes a check it could not run. It can read and look things up but not edit, and it also says when a simpler or cheaper way would do.
+- **Your fixes:** the Fixes tab lists "Waiting for you", "Claude is working on", then "Earlier" folded. Each row is the action, then where it stands, the project and when, in pencil, with the holder's mark. Rows are links to `#fix/<id>`. Up to three fixes run at once, one per item; "Fix it" on an item with an open fix becomes "See the fix".
+- **Claude weighs options before editing:** the fix prompt asks for two or three ways (another model, library or approach, and a cheaper or simpler one) and never the obvious swap without saying what else would do.
 
 ## Words
 
-- Fixing: "Fix it", "Stop Claude", "Keep it", "Throw it away". Never "apply", "merge" or "accept".
+- Fixing: "Fix it", "Stop Claude", "Keep Claude's change", "Send to Claude", "Throw it away", "Open in editor". Never "apply" or "accept". "Merge it" only for the pull request on GitHub.
+- Labels say whose it is: "Claude's fix", "Your call", "To Claude".
 - A finding is "taken on" (it becomes a todo). A todo is "Done". A finding you disagree with is "Not a problem". "Not today" puts the first item off until tomorrow.
 - States never blame: "Broken since 30 Nov", "Due in 3 days", "Noted 12 days ago". A fresh todo shows no date at all.
 
@@ -76,6 +94,8 @@ Watching Claude work should feel like looking over a gardener's shoulder, not wa
 - Monospace labels, all-caps labels, middle dots.
 - Cream with terracotta.
 - Identical cards and dense newspaper columns.
-- Decorative motion. The only motion is the group chevron turning when you open a group.
+- Decorative motion. The only motion is the gardener, the breathing sprout and plan ring while Claude works, and the chevron of a fold; none when reduced motion is set.
+- Two marks that differ only in size or shade.
+- An action that cannot be undone without asking once, or a tick without Undo.
 - Colour that is not a status.
 - More than one large sentence on the page.

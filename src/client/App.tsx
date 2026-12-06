@@ -9,36 +9,46 @@ import { FixView } from "./components/FixView";
 import { Masthead } from "./components/Masthead";
 import { ProjectsView } from "./components/ProjectsView";
 import { Row } from "./components/Row";
+import { UndoTick } from "./components/UndoTick";
+import { WaitingForYou } from "./components/WaitingForYou";
 import { WatchFor } from "./components/WatchFor";
 import { useFix } from "./hooks/FixContext";
 import { useBoard, useBoardActions, useRecordVisit } from "./hooks/useBoard";
 import { useKeys } from "./hooks/useKeys";
 import { useNotToday } from "./hooks/useSnooze";
 import { itemKey } from "./lib/describe";
+import { isWaitingForYou } from "./lib/fix-standing";
 import { sinceVisit } from "./lib/format";
 
 export type View = "brief" | "projects" | "done" | "fix";
 
 const VIEWS: View[] = ["brief", "projects", "done", "fix"];
 
-function viewFromHash(): View {
-  const hash = window.location.hash.slice(1);
-  return VIEWS.find((view) => view === hash) ?? "brief";
+interface Route {
+  view: View;
+  /** The fix the Fix page shows, from #fix/<id>. */
+  fixId?: string;
 }
 
-/** The view lives in the address (#projects), so it can be bookmarked and the back button works. */
-function useHashView(): [View, (view: View) => void] {
-  const [view, setViewState] = useState<View>(viewFromHash);
+function routeFromHash(): Route {
+  const [head = "", fixId] = window.location.hash.slice(1).split("/");
+  const view = VIEWS.find((candidate) => candidate === head) ?? "brief";
+  return view === "fix" && fixId ? { view, fixId } : { view };
+}
+
+/** The view lives in the address (#projects, #fix/f-1), so it can be bookmarked and the back button works. */
+function useHashRoute(): [Route, (view: View) => void] {
+  const [route, setRoute] = useState<Route>(routeFromHash);
   useEffect(() => {
-    const follow = (): void => setViewState(viewFromHash());
+    const follow = (): void => setRoute(routeFromHash());
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
   const setView = useCallback((next: View): void => {
     window.location.hash = next === "brief" ? "" : next;
-    setViewState(next);
+    setRoute({ view: next });
   }, []);
-  return [view, setView];
+  return [route, setView];
 }
 
 /** How many items follow the first one in the handover before the rest is folded away. */
@@ -56,7 +66,8 @@ export function App(): ReactElement {
   const actions = useBoardActions();
   const fix = useFix();
   const { isPutOff, putOff } = useNotToday();
-  const [view, setView] = useHashView();
+  const [route, setView] = useHashRoute();
+  const view = route.view;
   const [openKey, setOpenKey] = useState<string | undefined>(undefined);
   const [toggledGroups, setToggledGroups] = useState<Set<string>>(new Set());
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
@@ -65,7 +76,10 @@ export function App(): ReactElement {
   const projects = board.data?.projects ?? [];
   const names = useMemo(() => new Map(projects.map((project) => [project.slug, project.name])), [projects]);
   const name = (slug: string): string => names.get(slug) ?? slug;
-  const inbox = board.data?.inbox ?? [];
+  // An item whose fix waits for you moves up to "Waiting for you", so it is not on the list twice.
+  const waitingRuns = fix.runs.filter(isWaitingForYou);
+  const waitingKeys = new Set(waitingRuns.map((run) => run.itemKey));
+  const inbox = (board.data?.inbox ?? []).filter((item) => !waitingKeys.has(itemKey(item)));
   const first = inbox.find((item) => !isPutOff(itemKey(item)));
   const others = inbox.filter((item) => item !== first);
   const then = others.slice(0, THEN_COUNT);
@@ -111,23 +125,28 @@ export function App(): ReactElement {
     setOpenKey(next);
   };
 
+  /** Item keys act on the Brief's items, so they only work where those items are on screen. */
+  const onBrief = (handler: () => void) => (): void => {
+    if (view === "brief") handler();
+  };
+
   useKeys({
-    j: () => move(1),
-    ArrowDown: () => move(1),
-    k: () => move(-1),
-    ArrowUp: () => move(-1),
-    x: () => {
+    j: onBrief(() => move(1)),
+    ArrowDown: onBrief(() => move(1)),
+    k: onBrief(() => move(-1)),
+    ArrowUp: onBrief(() => move(-1)),
+    x: onBrief(() => {
       if (!target) return;
       if (target.type === "todo") actions.setTodoDone.mutate({ id: target.todo.id, done: true });
       else actions.acceptFinding.mutate(target.finding.id);
-    },
-    d: () => {
+    }),
+    d: onBrief(() => {
       if (target?.type === "finding") actions.dismissFinding.mutate(target.finding.id);
-    },
-    n: () => {
+    }),
+    n: onBrief(() => {
       if (first) putOff(itemKey(first));
-    },
-    Backspace: () => {
+    }),
+    Backspace: onBrief(() => {
       if (open?.type !== "todo") return;
       if (confirmingDelete === open.todo.id) {
         actions.deleteTodo.mutate(open.todo.id);
@@ -135,7 +154,7 @@ export function App(): ReactElement {
       } else {
         setConfirmingDelete(open.todo.id);
       }
-    },
+    }),
     a: () => {
       setView("brief");
       requestAnimationFrame(() => addInput.current?.focus());
@@ -143,9 +162,9 @@ export function App(): ReactElement {
     b: () => setView("brief"),
     p: () => setView("projects"),
     r: () => actions.check.mutate(undefined),
-    f: () => {
+    f: onBrief(() => {
       if (target) fix.press(itemKey(target));
-    },
+    }),
     Escape: () => {
       setConfirmingDelete(null);
       const focused = document.activeElement;
@@ -168,6 +187,7 @@ export function App(): ReactElement {
         <div className="sheet">
           <div className="note">
             <p className="note-heading">{since ? `Handover, ${sinceVisit(since)}` : "Handover for the past week"}</p>
+            {waitingRuns.length > 0 && <WaitingForYou runs={waitingRuns} nameOf={name} />}
             <FirstThing
               item={first}
               projectName={first ? name(first.project) : ""}
@@ -219,8 +239,8 @@ export function App(): ReactElement {
           </aside>
         </div>
       )}
-      {board.data && view === "projects" && <ProjectsView projects={projects} items={inbox} />}
-      {view === "fix" && <FixView names={names} />}
+      {board.data && view === "projects" && <ProjectsView projects={projects} items={board.data.inbox} />}
+      {view === "fix" && <FixView names={names} selectedId={route.fixId} />}
       {board.data && view === "done" && (
         <DoneView
           done={board.data.done}
@@ -229,10 +249,17 @@ export function App(): ReactElement {
         />
       )}
 
-      <p className="keys">
-        <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>f</kbd> <kbd>f</kbd> let Claude fix it,{" "}
-        <kbd>n</kbd> not today, <kbd>d</kbd> not a problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
-      </p>
+      <UndoTick actions={actions} />
+      {view === "brief" ? (
+        <p className="keys">
+          <kbd>j</kbd> <kbd>k</kbd> move, <kbd>x</kbd> done or take on, <kbd>f</kbd> <kbd>f</kbd> let Claude fix it,{" "}
+          <kbd>n</kbd> not today, <kbd>d</kbd> not a problem, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
+        </p>
+      ) : (
+        <p className="keys">
+          <kbd>b</kbd> brief, <kbd>p</kbd> projects, <kbd>a</kbd> write something down, <kbd>r</kbd> check now
+        </p>
+      )}
     </div>
   );
 }

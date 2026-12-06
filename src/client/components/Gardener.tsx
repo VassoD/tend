@@ -6,6 +6,7 @@ const SAYS: Record<Stage, string> = {
   reading: "Reading",
   changing: "Changing the code",
   checking: "Checking the change",
+  reviewing: "Waiting for a second look",
   ready: "Done, waiting for you",
   stopped: "Stopped",
 };
@@ -18,7 +19,7 @@ function Face({ stage }: { stage: Stage }): ReactElement {
         <path d="M30 33.6h4" />
       </g>
     );
-  if (stage === "reading")
+  if (stage === "reading" || stage === "reviewing")
     return (
       <g className="g-line">
         <path d="M28 30.4q1.2 1 2.4 0M33.6 30.4q1.2 1 2.4 0" />
@@ -55,6 +56,7 @@ function Sprout({ grown }: { grown: boolean }): ReactElement {
 function Hands({ stage }: { stage: Stage }): ReactElement {
   switch (stage) {
     case "reading":
+    case "reviewing":
       return (
         <g>
           <path className="g-line g-arm" d="M26 42q-3 6 0 8M38 42q3 6 0 8" />

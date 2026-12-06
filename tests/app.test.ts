@@ -47,8 +47,9 @@ describe("API", () => {
     expect((await app.request(`${LOCAL}/api/fixes`, { method: "POST", body })).status).toBe(403);
     const missing = await app.request(`${LOCAL}/api/fixes`, { method: "POST", headers: CHANGE_HEADERS, body });
     expect(missing.status).toBe(404);
-    const latest = (await (await app.request(`${LOCAL}/api/fixes/latest`)).json()) as { data: unknown };
-    expect(latest.data).toBeNull();
+    const fixes = (await (await app.request(`${LOCAL}/api/fixes`)).json()) as { data: unknown };
+    expect(fixes.data).toEqual([]);
+    expect((await app.request(`${LOCAL}/api/fixes/f-missing`)).status).toBe(404);
   });
 
   it("should refuse a request whose Host is not this machine (DNS rebinding)", async () => {

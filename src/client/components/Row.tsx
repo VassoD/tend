@@ -1,6 +1,8 @@
 import { type ReactElement, useEffect, useRef } from "react";
+import { useFix } from "@/client/hooks/FixContext";
 import type { BoardActions } from "@/client/hooks/useBoard";
-import { itemAction, itemEvidence, itemMark, itemState, itemWhy } from "@/client/lib/describe";
+import { itemAction, itemEvidence, itemKey, itemMark, itemState, itemWhy } from "@/client/lib/describe";
+import { isWorkingFix } from "@/shared/fix-state";
 import type { InboxItem } from "@/shared/types";
 import { Evidence } from "./Evidence";
 import { ItemActions } from "./ItemActions";
@@ -22,19 +24,24 @@ export function Row({ item, projectName, isOpen, isConfirmingDelete, actions, on
     if (isOpen) row.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [isOpen]);
 
+  const openFix = useFix().buttonFor(itemKey(item)).open;
+  const isClaudeOnIt = isWorkingFix(openFix);
   const mark = itemMark(item);
   const action = itemAction(item);
-  const state = itemState(item);
+  const state = isClaudeOnIt ? "Claude is on it" : itemState(item);
   const meta = [state, projectName].filter(Boolean).join(", ");
   const why = itemWhy(item);
   const evidence = itemEvidence(item);
 
   return (
     <li ref={row} className={isOpen ? "row open" : "row"}>
-      {item.type === "todo" ? (
+      {isClaudeOnIt ? (
+        <Mark kind="working" />
+      ) : item.type === "todo" ? (
         <Mark
           kind={mark}
-          label={`Done: ${action}`}
+          isBroken={item.broken}
+          label={`Tick it off: ${action}`}
           onTick={() => actions.setTodoDone.mutate({ id: item.todo.id, done: true })}
         />
       ) : (
@@ -42,7 +49,7 @@ export function Row({ item, projectName, isOpen, isConfirmingDelete, actions, on
       )}
       <button type="button" className="row-text" aria-expanded={isOpen} onClick={onOpen}>
         <span className="row-action">{action}</span>
-        {meta && <span className={`row-meta ${mark}`}>{meta}</span>}
+        {meta && <span className={`row-meta${item.broken && !isClaudeOnIt ? " broken" : ""}`}>{meta}</span>}
       </button>
       {isOpen && (
         <div className="row-detail">

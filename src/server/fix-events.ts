@@ -1,7 +1,24 @@
-import type { FixPlanItem, FixRun, FixStep, FixStepKind } from "../shared/types.js";
+import type {
+  FixAlternative,
+  FixCheck,
+  FixHelper,
+  FixPlanItem,
+  FixReview,
+  FixRun,
+  FixStep,
+  FixStepKind,
+} from "../shared/types.js";
 
 const COMMAND_SHOWN = 90;
 const SUMMARY_FALLBACK_CHARS = 600;
+const VERDICT_FALLBACK_CHARS = 300;
+const HELPER_REPORT_CHARS = 20_000;
+const MAX_CONCERNS = 3;
+const MAX_ALTERNATIVES = 3;
+const NOTHING = /^(none|nothing|n\/a|-)\.?$/i;
+/** The lines Claude ends with, which the page shows on their own instead of in its notes. */
+const LIST_LINE = /^(?:CHOSE|ALTERNATIVE|FOUND|CHECK|OPEN):.*$/gm;
+const HELPER_TOOLS = new Set(["Task", "Agent"]);
 const BRANCH_WORDS_CHARS = 40;
 const COMMIT_MAX_CHARS = 72;
 const CONVENTIONAL = /^(fix|feat|chore|docs|refactor|test|perf|build|ci)(\([a-z0-9-]+\))?: \S/;
@@ -179,23 +196,128 @@ function finishPlan(plan: FixPlanItem[] | undefined): FixPlanItem[] | undefined 
   return plan?.map((item) => ({ ...item, state: "done" }));
 }
 
-/** Claude ends with "SUMMARY: ..." and "COMMIT: ..." lines. Without them, its last words are the summary. */
-export function parseClosing(result: string): { summary: string; commitMessage?: string } {
-  const summaryMatch = /^SUMMARY:\s*(.+(?:\n(?!COMMIT:).+)*)/m.exec(result);
+/** Every "TAG: ..." line, in order, without the ones that only say there is nothing. */
+function tagged(words: string, tag: string): string[] {
+  return [...words.matchAll(new RegExp(`^${tag}:\\s*(.+)$`, "gm"))]
+    .map((match) => (match[1] ?? "").trim())
+    .filter((line) => line && !NOTHING.test(line));
+}
+
+/** "Typecheck | passed | clean" or, without the bars, a line that says how it went. */
+export function parseCheck(line: string): FixCheck {
+  const [name = line, outcome = line, ...rest] = line.split("|").map((part) => part.trim());
+  const word = outcome.toLowerCase();
+  const result = /fail|error|broke/.test(word)
+    ? "failed"
+    : /not run|did not|didn't|skipp|could not|couldn't/.test(word)
+      ? "not run"
+      : /pass|ok|clean|green|succe/.test(word)
+        ? "passed"
+        : "not run";
+  const note = rest.join(" | ");
+  return { name, result, ...(note ? { note } : {}) };
+}
+
+/** "Haiku 5.5 | cheaper, and grouping duplicates is a simple task". */
+export function parseAlternative(line: string): FixAlternative {
+  const [option = line, ...rest] = line.split("|").map((part) => part.trim());
+  const why = rest.join(" | ");
+  return { option, ...(why ? { why } : {}) };
+}
+
+function alternatives(words: string): FixAlternative[] {
+  return tagged(words, "ALTERNATIVE").slice(0, MAX_ALTERNATIVES).map(parseAlternative);
+}
+
+export interface Closing {
+  summary: string;
+  choice?: string;
+  alternatives: FixAlternative[];
+  commitMessage?: string;
+  found: string[];
+  checks: FixCheck[];
+  questions: string[];
+}
+
+/**
+ * Claude ends with CHOSE, ALTERNATIVE, FOUND, CHECK and OPEN lines, then "SUMMARY: ..." and "COMMIT: ...".
+ * Without a SUMMARY line, its last words are the summary.
+ */
+export function parseClosing(result: string): Closing {
+  const summaryMatch = /^SUMMARY:\s*(.+(?:\n(?!(?:COMMIT|CHOSE|ALTERNATIVE|FOUND|CHECK|OPEN):).+)*)/m.exec(result);
   const commitMatch = /^COMMIT:\s*(.+)$/m.exec(result);
   const summary = summaryMatch?.[1]?.trim() ?? result.trim().slice(0, SUMMARY_FALLBACK_CHARS);
   const commit = commitMatch?.[1]?.trim().replace(/^["'`]|["'`]$/g, "");
-  return { summary, ...(commit && CONVENTIONAL.test(commit) ? { commitMessage: commit } : {}) };
+  const choice = tagged(result, "CHOSE")[0];
+  return {
+    summary,
+    ...(commit && CONVENTIONAL.test(commit) ? { commitMessage: commit } : {}),
+    ...(choice ? { choice } : {}),
+    alternatives: alternatives(result),
+    found: tagged(result, "FOUND"),
+    checks: tagged(result, "CHECK").map(parseCheck),
+    questions: tagged(result, "OPEN"),
+  };
+}
+
+/** The second look ends with LOOKS, CONCERN, ALTERNATIVE and SEND_BACK lines. */
+export function parseReview(result: string): Pick<FixReview, "verdict" | "concerns" | "alternatives" | "instruction"> {
+  const verdict = tagged(result, "LOOKS")[0] ?? result.trim().slice(0, VERDICT_FALLBACK_CHARS);
+  const instruction = tagged(result, "SEND_BACK")[0];
+  return {
+    ...(verdict ? { verdict } : {}),
+    concerns: tagged(result, "CONCERN").slice(0, MAX_CONCERNS),
+    alternatives: alternatives(result),
+    ...(instruction ? { instruction } : {}),
+  };
+}
+
+/** Folds one event of the second look's stream into its review; only its model and result matter. */
+export function applyReviewEvent(review: FixReview, event: unknown): FixReview {
+  if (!isObject(event)) return review;
+  if (event.type === "system" && event.subtype === "init" && text(event.model)) {
+    return { ...review, model: text(event.model) };
+  }
+  if (event.type !== "result") return review;
+  const cost = typeof event.total_cost_usd === "number" ? { costUsd: event.total_cost_usd } : {};
+  if (event.is_error === true || event.subtype !== "success") {
+    return { ...review, ...cost, status: "failed", error: review.error ?? "The second look stopped with an error." };
+  }
+  return { ...review, ...cost, ...parseReview(text(event.result)), status: "done" };
 }
 
 /** Claude's words without the closing, plan and progress lines, which the page shows on their own. */
 function withoutClosing(words: string): string {
   return words
     .replace(/^SUMMARY:[\s\S]*$/m, "")
+    .replace(LIST_LINE, "")
     .replace(PLAN_LINE, "")
     .replace(NOW_LINE, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** A tool result is a string or a list of blocks; helpers answer in text blocks. */
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter(isObject)
+    .map((block) => text(block.text))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function withReports(helpers: FixHelper[], replies: Map<string, string>): FixHelper[] {
+  return helpers.map((helper) => {
+    const parts = [helper.id, ...(helper.followUpIds ?? [])].flatMap((id) => {
+      const reply = replies.get(id)?.trim();
+      return reply ? [reply] : [];
+    });
+    if (parts.length === 0) return helper;
+    const report = [helper.report, ...parts].filter(Boolean).join("\n\n").slice(0, HELPER_REPORT_CHARS);
+    return { ...helper, report };
+  });
 }
 
 /** A commit subject in the user's style: conventional, short, no em dashes. */
@@ -250,55 +372,79 @@ export function applyEvent(run: FixRun, event: unknown, root: string, now = new 
   const at = now.toISOString();
 
   if (event.type === "system" && event.subtype === "init") {
-    return { ...run, ...(text(event.model) ? { model: text(event.model) } : {}) };
+    return {
+      ...run,
+      ...(text(event.model) ? { model: text(event.model) } : {}),
+      ...(text(event.session_id) ? { sessionId: text(event.session_id) } : {}),
+    };
   }
 
   if (event.type === "assistant" && isObject(event.message) && Array.isArray(event.message.content)) {
+    // A helper's own words come back whole as its report; only its actions join the steps.
+    const isFromHelper = text(event.parent_tool_use_id) !== "";
     const steps = [...run.steps];
+    const helpers = [...(run.helpers ?? [])];
     let plan = run.plan;
     for (const block of event.message.content) {
       if (!isObject(block)) continue;
-      if (block.type === "tool_use" && !SILENT_TOOLS.has(text(block.name))) {
-        const described = describeTool(text(block.name), isObject(block.input) ? block.input : {}, root);
-        const entry = step(
-          text(block.id) || `tool-${steps.length}`,
-          at,
-          described.kind,
-          described.label,
-          described.detail
-        );
+      const name = text(block.name);
+      const input = isObject(block.input) ? block.input : {};
+      if (block.type === "tool_use" && !SILENT_TOOLS.has(name)) {
+        const id = text(block.id) || `tool-${steps.length}`;
+        const described = describeTool(name, input, root);
+        const entry = step(id, at, described.kind, described.label, described.detail);
         steps.push(described.path ? { ...entry, path: described.path } : entry);
-      } else if (block.type === "text") {
+        if (!isFromHelper && HELPER_TOOLS.has(name)) {
+          helpers.push({ id, task: text(input.description) || firstLine(text(input.prompt)) || "Look around" });
+        } else if (!isFromHelper && name === "SendMessage" && helpers.length > 0) {
+          const last = helpers.at(-1) as FixHelper;
+          helpers[helpers.length - 1] = { ...last, followUpIds: [...(last.followUpIds ?? []), id] };
+        }
+      } else if (block.type === "text" && !isFromHelper) {
         plan = readPlan(text(block.text), plan);
         const words = withoutClosing(text(block.text));
         if (words) steps.push(step(`note-${steps.length}`, at, "note", words));
       }
     }
-    return { ...run, steps, ...(plan ? { plan } : {}) };
+    return { ...run, steps, ...(plan ? { plan } : {}), ...(helpers.length ? { helpers } : {}) };
   }
 
   if (event.type === "user" && isObject(event.message) && Array.isArray(event.message.content)) {
     const results = new Map<string, FixStep["status"]>();
+    const replies = new Map<string, string>();
     for (const block of event.message.content) {
       if (!isObject(block) || block.type !== "tool_result") continue;
-      const content = typeof block.content === "string" ? block.content : JSON.stringify(block.content ?? "");
-      results.set(text(block.tool_use_id), block.is_error ? (REFUSED.test(content) ? "refused" : "failed") : "ok");
+      const content = resultText(block.content) || JSON.stringify(block.content ?? "");
+      const id = text(block.tool_use_id);
+      results.set(id, block.is_error ? (REFUSED.test(content) ? "refused" : "failed") : "ok");
+      if (!block.is_error) replies.set(id, resultText(block.content));
     }
     if (results.size === 0) return run;
-    return { ...run, steps: run.steps.map((entry) => ({ ...entry, status: results.get(entry.id) ?? entry.status })) };
+    return {
+      ...run,
+      steps: run.steps.map((entry) => ({ ...entry, status: results.get(entry.id) ?? entry.status })),
+      ...(run.helpers ? { helpers: withReports(run.helpers, replies) } : {}),
+    };
   }
 
   if (event.type === "result") {
-    const { summary, commitMessage } = parseClosing(text(event.result));
+    const closing = parseClosing(text(event.result));
+    const { summary, commitMessage, found, checks, questions } = closing;
     const isError = event.is_error === true || event.subtype !== "success";
+    // A fix sent back runs again in the same session; its cost and turns add to the first round's.
     return {
       ...run,
       status: run.status === "running" ? (isError ? "failed" : "ready") : run.status,
       endedAt: at,
       summary,
+      ...(closing.choice ? { choice: closing.choice } : {}),
+      alternatives: closing.alternatives,
+      found,
+      checks,
+      questions,
       ...(commitMessage ? { commitMessage } : {}),
-      ...(typeof event.total_cost_usd === "number" ? { costUsd: event.total_cost_usd } : {}),
-      ...(typeof event.num_turns === "number" ? { turns: event.num_turns } : {}),
+      ...(typeof event.total_cost_usd === "number" ? { costUsd: (run.costUsd ?? 0) + event.total_cost_usd } : {}),
+      ...(typeof event.num_turns === "number" ? { turns: (run.turns ?? 0) + event.num_turns } : {}),
       ...(isError ? { error: summary || "Claude stopped with an error." } : {}),
       ...(run.plan && !isError ? { plan: finishPlan(run.plan) } : {}),
       steps: withoutClosingNotes(run.steps).map((entry) =>
