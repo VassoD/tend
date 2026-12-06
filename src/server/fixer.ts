@@ -55,8 +55,12 @@ const AVAILABLE_TOOLS = [
   "Task",
 ];
 
-/** Reading, changing and running the project's own checks. Nothing that commits, pushes, installs or deletes. */
-const ALLOWED_TOOLS = [
+/**
+ * Reading, changing and running the project's own checks. Nothing that commits, pushes, installs or deletes.
+ * A dependency fix may audit and update package.json and the lockfile, never node_modules: the worktree's is a link
+ * to the user's own checkout. Anything not listed is refused, so a plain npm install or npm ci never runs.
+ */
+export const ALLOWED_TOOLS = [
   "Read",
   "Edit",
   "MultiEdit",
@@ -84,8 +88,15 @@ const ALLOWED_TOOLS = [
   "Bash(git status:*)",
   "Bash(git log:*)",
   "Bash(git show:*)",
+  "Bash(npm audit:*)",
+  "Bash(npm ls:*)",
+  "Bash(npm view:*)",
+  "Bash(npm explain:*)",
+  "Bash(npm outdated:*)",
+  "Bash(npm install --package-lock-only:*)",
 ];
-const DISALLOWED_TOOLS = [
+/** Refused even when an allowed rule would match. A rule here beats any allowed rule, so none may cover one. */
+export const DISALLOWED_TOOLS = [
   "Bash(git push:*)",
   "Bash(git commit:*)",
   "Bash(git checkout:*)",
@@ -94,8 +105,8 @@ const DISALLOWED_TOOLS = [
   "Bash(git branch:*)",
   "Bash(git worktree:*)",
   "Bash(rm:*)",
-  "Bash(npm install:*)",
-  "Bash(npm i:*)",
+  "Bash(npm audit fix:*)",
+  "Bash(npm ci:*)",
   "Bash(npm publish:*)",
   "Bash(curl:*)",
 ];
@@ -153,6 +164,11 @@ function prompt(item: InboxItem, worktree: string, branch: string): string {
     "- Do not install packages, commit, push, create branches, or touch files outside this worktree.",
     "- node_modules here is a link tend made to the main checkout so checks can run. git status may list it: leave it",
     "  and .gitignore alone for it. tend never stages or commits it.",
+    "- For a dependency fix you may run npm audit, npm ls, npm view, npm explain and npm outdated (add --prefix <folder>",
+    "  for a package in a subfolder), and change a version with exactly this form, which updates package.json and the",
+    "  lockfile without installing anything: npm install --package-lock-only --prefix <folder> <package>@<version>.",
+    "  npm ci, npm audit fix and any other npm install are refused. The checks then still run against the old installed",
+    "  packages, so say that in their CHECK lines and let the user run npm ci after keeping.",
     "- Never write em dashes in code, comments or text.",
     "- If you cannot fix it safely, change nothing and say why.",
     "",
@@ -204,6 +220,10 @@ function reviewPrompt(
     "",
     ...checksForReview(checks),
     "When a check failed or did not run and that matters for keeping the change, say so.",
+    "The author can only read, edit, look things up, run the project's checks and lint, npm audit, npm ls, npm view,",
+    "npm explain, npm outdated and npm install --package-lock-only. It cannot install packages (npm ci, npm install),",
+    "run any other command or ask anyone for approval. Never ask it to in SEND_BACK; when something can only be",
+    "checked by installing or running another command, say so in a CONCERN for the user instead.",
     "",
     "The change:",
     "```diff",

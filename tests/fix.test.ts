@@ -14,7 +14,7 @@ import {
   parseClosing,
   parseReview,
 } from "@/server/fix-events";
-import { Fixer } from "@/server/fixer";
+import { ALLOWED_TOOLS, DISALLOWED_TOOLS, Fixer } from "@/server/fixer";
 import { recordMerges } from "@/server/merge-watch";
 import {
   mergedNote,
@@ -268,6 +268,33 @@ describe("fix events", () => {
       ["Ran git push", "refused"],
     ]);
     expect(run).toMatchObject({ status: "ready", summary: "Done.", commitMessage: "fix: x", costUsd: 0.4, turns: 7 });
+  });
+});
+
+describe("fix tool rules", () => {
+  const prefixOf = (rule: string): string | undefined => /^Bash\((.+):\*\)$/.exec(rule)?.[1];
+  const matches = (rules: string[], command: string): boolean =>
+    rules.some((rule) => {
+      const prefix = prefixOf(rule);
+      return prefix !== undefined && (command === prefix || command.startsWith(`${prefix} `));
+    });
+
+  it("should never refuse a command an allowed rule permits, since a refused rule wins", () => {
+    const allowed = ALLOWED_TOOLS.map(prefixOf).filter((prefix): prefix is string => prefix !== undefined);
+    expect(allowed.filter((command) => matches(DISALLOWED_TOOLS, command))).toEqual([]);
+  });
+
+  it("should let a dependency fix audit and update the lockfile but never install into node_modules", () => {
+    const allowed = (command: string): boolean =>
+      matches(ALLOWED_TOOLS, command) && !matches(DISALLOWED_TOOLS, command);
+    expect(allowed("npm audit --prefix backend --package-lock-only")).toBe(true);
+    expect(allowed("npm install --package-lock-only --prefix backend axios@1.22.0")).toBe(true);
+    expect(allowed("npm ls --prefix backend axios")).toBe(true);
+    expect(allowed("npm install axios@1.22.0")).toBe(false);
+    expect(allowed("npm install --prefix backend --package-lock-only axios")).toBe(false);
+    expect(allowed("npm ci")).toBe(false);
+    expect(allowed("npm audit fix")).toBe(false);
+    expect(allowed("npm audit fix --force")).toBe(false);
   });
 });
 
