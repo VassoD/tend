@@ -323,7 +323,9 @@ def clean_finding(slug: str, raw: object, todo_ids: set) -> "dict | None":
     if not isinstance(raw, dict):
         return None
     text = lambda key: raw.get(key).strip() if isinstance(raw.get(key), str) else ""
-    finding_id = re.sub(r"[^a-z0-9:._\-]", "-", text("id").lower())[:120]
+    # The agent sees previous ids as "<slug>/<key>" and often echoes them whole; keep only the key so ids stay stable.
+    raw_id = text("id").lower().removeprefix(f"{slug}/")
+    finding_id = re.sub(r"[^a-z0-9:._\-]", "-", raw_id)[:120]
     if not finding_id or not text("title") or raw.get("severity") not in SEVERITIES or raw.get("kind") not in KINDS:
         return None
     todo_id = text("todoId")
